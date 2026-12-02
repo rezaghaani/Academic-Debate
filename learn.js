@@ -58,7 +58,7 @@ async function addLibraryFiles(fileList) {
   if (!files.length) { status("No PDF, Word or text files found there.", true); return; }
   const p = S.profile;
   const seen = new Set(p.sources.map((s) => s.fileKey).filter(Boolean));
-  let added = 0, skipped = 0, failed = 0;
+  let added = 0, skipped = 0, failed = 0, upgraded = 0;
   for (let i = 0; i < files.length; i++) {
     const f = files[i], key = f.name + ":" + f.size;
     if (seen.has(key)) { skipped++; continue; }
@@ -66,14 +66,14 @@ async function addLibraryFiles(fileList) {
     try {
       const text = (await extractText(f)) || "";
       if (text.replace(/\s+/g, "").length < 200) { failed++; continue; }
-      const s = addSource({ title: f.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_]+/g, " "), text, by: "you" });
-      s.attached = f.webkitRelativePath || f.name; s.fileKey = key; s.access = "full"; s.learn = {};
-      seen.add(key); added++;
+      const r = admitDocument(p, { title: f.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_]+/g, " "), text, by: "you", attached: f.webkitRelativePath || f.name, fileKey: key });
+      seen.add(key);
+      if (r.action === "skipped") skipped++; else if (r.action === "upgraded") upgraded++; else added++;
       if (added % 20 === 0) { renderSources(); await sleep(0); }
     } catch { failed++; }
   }
   KB.dirty = true; saveProfiles(); renderSources();
-  status(`Added ${added} document${added === 1 ? "" : "s"} to ${p.name}${skipped ? `, skipped ${skipped} already there` : ""}${failed ? `, ${failed} unreadable (scanned PDFs need a text layer)` : ""}. ${learnMode() === "manual" ? "Press Start learning in the Library." : "Learning starts in the background."}`);
+  status(`Added ${added} document${added === 1 ? "" : "s"} to ${p.name}${upgraded ? `, completed ${upgraded} that were held as abstracts only` : ""}${skipped ? `, skipped ${skipped} already in the library` : ""}${failed ? `, ${failed} unreadable (scanned PDFs need a text layer)` : ""}. ${learnMode() === "manual" ? "Press Start learning in the Library." : "Learning starts in the background."}`);
   kickLearning();
 }
 
@@ -238,7 +238,7 @@ function claimLine(f) {
 function libraryBlock(t) {
   const c = CTX.get(t.id); if (!c) return "";
   const p = S.profile, src = (n) => p.sources.find((s) => s.n === n);
-  const yr = (s) => s?.meta?.year ? ` year="${esc(s.meta.year)}"` : "";
+  const yr = (s) => s ? ` cite="${esc(citeLabel(s))}"${sourceDoi(s) ? ` doi="${esc(sourceDoi(s))}"` : ""}` : "";
   return `\n\n<library profile="${esc(p.name)}" documents="${p.sources.length}">
 ${c.topics.filter((e) => e.summary).map((e) => `<topic_summary topic="${esc(e.name)}" claims="${claimsOf(p, e).length}">\n${e.summary}\n</topic_summary>`).join("\n")}
 ${c.passages.map((x) => { const s = src(x.n); return `<passage source="S${x.n}" title="${esc(s?.title || "")}"${yr(s)}${x.page ? ` page="${x.page}"` : ""}${x.sec ? ` section="${esc(x.sec)}"` : ""} access="${s?.access === "abstract" ? "abstract-only" : "full-text"}">\n${x.t}\n</passage>`; }).join("\n")}
@@ -284,8 +284,10 @@ function allowedNow() {
   return true;
 }
 function nextJob(p) {
-  const pool = p.sources.filter((s) => s.text && (s.note || s.text.replace(/\s+/g, "").length > 200) && !(s.learn?.failed >= 3));
-  let s = pool.find((x) => !x.learn?.indexed); if (s) return { s, step: "index" };
+  const pool = p.sources.filter((s) => s.text && (s.note || s.text.replace(/\s+/g, "").length > 200) && !(s.learn?.failed >= 3) && !s.dupOf);
+  // identity comes first (free, Crossref): a duplicate is caught before any model reads it
+  let s = navigator.onLine !== false && pool.find((x) => !x.note && !x.learn?.id); if (s) return { s, step: "id" };
+  s = pool.find((x) => !x.learn?.indexed); if (s) return { s, step: "index" };
   if (cfg("oaiKey")) { s = pool.find((x) => !x.learn?.embedded); if (s) return { s, step: "embed" }; }
   const canRead = deepOn() && (cfg("anthKey") || cfg("oaiKey"));
   if (canRead) { s = pool.find((x) => !x.learn?.digested && x.access !== "abstract" && !x.note); if (s) return { s, step: "digest" }; }
@@ -343,6 +345,11 @@ async function runJob(p, job) {
   if (step === "summary") return summarise(p, job.e);
   if (step === "table") return fillRow(job);
   s.learn ||= {};
+  if (step === "id") {
+    try { const r = await identifySource(p, s); s.learn.id = true; if (r === "merged" || r === "duplicate" || s.dupOf) renderSources(); }
+    catch (e) { s.learn.idFail = (s.learn.idFail || 0) + 1; if (s.learn.idFail >= 2) s.learn.id = true; else throw e; }
+    return;
+  }
   if (step === "index") {
     const chunks = chunkText(s.text);
     await idb.set("chunks:" + s.id, { chunks, emb: null });

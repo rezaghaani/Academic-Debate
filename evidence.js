@@ -27,6 +27,8 @@ EVIDENCE RULES (strict; the researcher checks every quote automatically):
 - Your own reasoning, suggestions about structure and wording, and definitions of your own terms need no marker.
 - A source with access="abstract-only" contains only the abstract or a landing page. Use only what is in that text. If the full paper is needed, say "No full access to S#" so the researcher can download it through their university and attach it.
 - Inside a \`\`\`latex block, cite only with \\cite{S#} (no quotes inside LaTeX). Directly after the block add a list headed "Evidence" with one marker per factual claim in the passage.
+- In your prose you may name a source by its author and year (the cite attribute, e.g. "Smith et al. (2021) found"), but always keep its [S#: "quote"] marker; the app shows markers as author-year citations.
+- If you mention a paper that is not among the shared sources, give its DOI so the researcher can check it. Give a DOI only if you have seen it; the app checks every DOI with Crossref and flags invented ones.
 - Never invent sources, quotes, page numbers or figures.${has ? "" : "\n- There are no shared sources yet. Mark any fact you mention with [NO SOURCE] and tell the researcher which sources to add (Search web, a link or an attached PDF)."}`;
 }
 
@@ -37,8 +39,8 @@ function markEvidence(text) {
   // leave fenced code untouched
   return text.split(/(```[\s\S]*?```)/g).map((part, k) => k % 2 ? part : part.replace(MARK_RE, (m, n1, q, n2) => {
     if (m === "[NO SOURCE]") return `<span class="ev ev-none" data-none="1">no source</span>`;
-    const n = n1 || n2;
-    return `<span class="ev" data-s="${n}"${q ? ` data-q="${encodeURIComponent(q)}"` : ""}>S${n}</span>`;
+    const n = n1 || n2, s = sourceByN(n);
+    return `<span class="ev" data-s="${n}"${q ? ` data-q="${encodeURIComponent(q)}"` : ""}>${esc(s ? "(" + citeLabel(s) + ")" : "S" + n)}</span>`;
   })).join("");
 }
 
@@ -64,15 +66,18 @@ function checkMark(el) {
   else if (!src.text) state = "unread";
   else { const hit = locateQuote(src.text, q); state = !hit ? "notfound" : hit.exact ? "ok" : "partial"; }
   el.classList.add("ev-" + state);
+  const who = src ? `${citeLabel(src)} (S${src.n})${sourceDoi(src) ? ", doi " + sourceDoi(src) : ""}. ` : "";
   el.title = { ok: "Quote found in the source. Click to see it.", partial: "Most of the quote was found in the source. Click to check it.",
     notfound: "This quote was NOT found in the source text. Check it before using it.", noquote: "Cited without a quote, so it can't be checked.",
     missing: "There is no source with this number.", unread: "The source text hasn't been read yet." }[state];
+  el.title = who + el.title;
   return state;
 }
 
 // Runs on every rendered answer: checks markers and counts sentences with numbers but no marker.
 function decorateEvidence(div) {
   const counts = {};
+  checkAnswerDois(div).catch(() => {});
   div.querySelectorAll(".ev").forEach((el) => { const s = checkMark(el); counts[s] = (counts[s] || 0) + 1; });
   if (!evidenceOn()) return;
   let unsourced = 0;
@@ -83,7 +88,7 @@ function decorateEvidence(div) {
     const sentences = clone.textContent.split(/(?<=[.!?])\s+(?=[A-Z(])/);
     let pos = 0;
     for (const s of sentences) {
-      const body = s.replace(/^\s*\d+[.)]\s+/, "").replace(/\bS\d+\b/g, "");
+      const body = s.replace(/^\s*\d+[.)]\s+/, "").replace(/\bS\d+\b/g, "").replace(/\b10\.\d{4,9}\/\S+/g, "");
       if (/\d/.test(body) && !s.includes("\u0001")) unsourced++;
       pos += s.length;
     }
@@ -114,7 +119,8 @@ function showEvidence(n, q) {
     }
   } else if (q) body = `<blockquote class="ev-ctx">“${esc(q)}”</blockquote><p class="muted small">The source text hasn't been read yet, so the quote can't be checked.</p>`;
   else body = `<p class="muted small">Cited without a quote, so it can't be checked against the source.</p>`;
-  modal(`<div class="ev-src"><span class="n">S${src.n}</span><b>${esc(src.title)}</b></div>
+  modal(`<div class="ev-src"><span class="n">S${src.n}</span><b>${esc(citeLabel(src))}</b> ${esc(sourceTitle(src))}</div>
+    ${sourceDoi(src) ? `<div class="li-sub"><a href="https://doi.org/${escA(sourceDoi(src))}" target="_blank" rel="noopener">doi.org/${esc(sourceDoi(src))}</a></div>` : ""}
     ${src.url ? `<div class="li-sub"><a href="${escA(src.url)}" target="_blank" rel="noopener">${esc(src.url)}</a></div>` : ""}
     ${src.access === "abstract" ? `<p class="acc-note">No full access: only the abstract or landing page was readable.</p>` : ""}
     ${body}<div class="row">${src.url ? `<a class="ghost btn" href="${escA(src.url)}" target="_blank" rel="noopener">Open source</a>` : ""}<button class="primary" onclick="closeModal()">Done</button></div>`);

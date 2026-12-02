@@ -85,6 +85,8 @@ function watchDue(p) { const w = watchOf(p); return w.on && Date.now() - (w.last
 
 async function addFromInbox(id, { quiet = false } = {}) {
   const p = S.profile, w = watchOf(p), it = w.inbox.find((x) => x.key === id); if (!it) return;
+  const twin = it.doi && p.sources.find((x) => sourceDoi(x) === cleanDoi(it.doi));
+  if (twin) { it.status = "added"; w.seen.push(it.key); saveProfiles(); renderInbox(); if (!quiet) status(`Already in the library as ${citeLabel(twin)} (S${twin.n}).`); return; }
   const s = addSource({ url: it.pdf || it.url, title: it.title, by: "watch" });
   s.meta = { ...(s.meta || {}), authors: it.authors, year: it.year, venue: it.venue, doi: it.doi, title: it.title, kw: it.kw || [], oa: it.oa || "" };
   it.status = "added"; w.seen.push(it.key);

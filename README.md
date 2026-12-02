@@ -22,6 +22,18 @@ Click the name at the top left to switch profile. A profile is one research topi
 
 Everything is stored in this browser's database. **Back up to GitHub** (in the Profiles panel) writes the profile to `profiles/<folder>/` on the data branch (`academic-debate-data` by default) of your repository: `profile.json`, one text file per source, your templates and built files. That branch is never merged, so it never reaches Overleaf. **Restore from GitHub** brings a profile back, for example on another computer.
 
+## One paper, one identity, author-year citations
+
+Every paper is identified by its DOI before anything is spent on it. When a document arrives, the app reads the DOI printed on its first page and takes a fingerprint of its text, then compares both with the library:
+- **A copy** (same fingerprint, or same DOI as a full-text paper already there) is skipped, with a note saying which entry it matches. Renamed files are caught too.
+- **The PDF of a paper held only as an abstract** completes that entry instead of becoming a second one. It keeps its S-number and is then read in full.
+
+The first learning step confirms the DOI with Crossref; the paper's title must appear in the document, so a DOI belonging to another paper is rejected. A document with no printed DOI is found in Crossref by its opening text. If two documents turn out to be the same paper, the abstract-only one is merged into the full text. A near-identical title with a different DOI, such as a preprint and its published version, is shown in the Documents list with **Keep both** or **Remove this copy**, and it isn't read until you decide.
+
+The models cite internally with S-numbers, which are checked against quotes. Everywhere you read, a citation shows as author and year from the Crossref record: "(Smith et al., 2021)" in chat, "Smith et al. (2021)" for `\citet`, with 2021a and 2021b when one author group has two papers in a year. In the editor, `\cite{S11}` and real BibTeX keys both show this way; keys that are only in the manuscript's .bib file are read from it, and unknown keys are shown in red. Word reports get author-year citations and an APA 7 reference list with DOI links; slides get an author-year source line and a References slide.
+
+When a model mentions a paper by DOI in an answer, every DOI is checked with Crossref and listed under the answer: **In library**, **Exists** (with Add to library), or **Not found**, which marks a reference the model probably invented.
+
 ## Starting a profile: brief, deep search and weekly updates
 
 Each profile starts from a **brief** (Library > Brief). Describe the project in a few sentences and give the DOIs of a few papers you already trust. Claude drafts the brief and ChatGPT reviews it: the research question, what is in and out of scope, the key terms with their synonyms, and search strings for a scholarly database. You can edit all of it. Both models get the brief with every message, and the deep reading of each paper uses it.

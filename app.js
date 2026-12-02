@@ -339,7 +339,7 @@ function sourcesBlock() {
   const on = S.profile.sources.filter((s) => s.on && s.text);
   if (!on.length) return "";
   return "\n\n<shared_sources>\n" + on.map((s) =>
-    `<source id="S${s.n}" title="${esc(s.title)}" url="${esc(s.url)}" access="${s.access === "abstract" ? "abstract-only" : "full-text"}">\n${s.text.slice(0, 30000)}${s.text.length > 30000 ? "\n[source truncated here]" : ""}\n</source>`).join("\n") + "\n</shared_sources>";
+    `<source id="S${s.n}" cite="${esc(citeLabel(s))}"${sourceDoi(s) ? ` doi="${esc(sourceDoi(s))}"` : ""} title="${esc(s.title)}" url="${esc(s.url)}" access="${s.access === "abstract" ? "abstract-only" : "full-text"}">\n${s.text.slice(0, 30000)}${s.text.length > 30000 ? "\n[source truncated here]" : ""}\n</source>`).join("\n") + "\n</shared_sources>";
 }
 // side: "claude" or "gpt"; skills can be given to one model only
 function systemPrompt(expertId, t, side) {
@@ -756,7 +756,9 @@ function renderSources() {
     const help = x.access === "abstract" || x.access === "none"
       ? `<div class="acc-help">Open it with your university login, download the PDF, then attach it here.</div>` : "";
     return `<div class="li${x.on ? "" : " off"}"><input type="checkbox" data-on="${x.id}" ${x.on ? "checked" : ""} aria-label="Use this source">
-      <div class="li-main"><div class="li-title"><span class="n">S${x.n}</span>${esc(x.title)} ${badge}</div>
+      <div class="li-main"><div class="li-title"><span class="n">S${x.n}</span>${esc(x.ref?.title || x.title)} ${badge}</div>
+        ${citeMap(S.profile).has(x.id) || sourceDoi(x) ? `<div class="li-sub">${esc(citeMap(S.profile).has(x.id) ? citeLabel(x) : "")}${sourceDoi(x) ? `${citeMap(S.profile).has(x.id) ? " \u00b7 " : ""}<a href="https://doi.org/${escA(sourceDoi(x))}" target="_blank" rel="noopener">${esc(sourceDoi(x))}</a>` : ""}</div>` : ""}
+        ${x.dupOf ? (() => { const t = S.profile.sources.find((y) => y.id === x.dupOf); return `<div class="acc-help">This looks like the same paper as ${t ? esc(citeLabel(t)) + " (S" + t.n + ")" : "another document"}${t && sourceDoi(t) && sourceDoi(t) !== sourceDoi(x) ? ", with a different DOI (a preprint and its published version?)" : ""}. It is not read until you decide. <button class="link-btn" data-dupkeep="${x.id}">Keep both</button> <button class="link-btn" data-dupdrop="${x.id}">Remove this copy</button></div>`; })() : ""}
         ${x.meta?.authors || x.meta?.year ? `<div class="li-sub">${esc([x.meta.authors, x.meta.year, x.meta.venue].filter(Boolean).join(" \u00b7 ").slice(0, 160))}</div>` : ""}
         ${x.url ? `<div class="li-sub">${esc(x.url)}</div>` : ""}
         ${x.learn?.findings != null ? `<div class="li-meta">${x.learn.findings} checked claim${x.learn.findings === 1 ? "" : "s"}${x.learn.disputed ? `, ${x.learn.disputed} disputed by the reviewer` : ""}${x.learn.added ? `, ${x.learn.added} added by the reviewer` : ""}${x.learn.dropped ? `, ${x.learn.dropped} dropped (quote not found)` : ""}</div>` : ""}
@@ -831,8 +833,9 @@ async function onFiles(files) {
     } else {
       status(`Reading ${f.name}...`);
       const text = /\.pdf$/i.test(f.name) ? await pdfText(await f.arrayBuffer()) : await f.text();
-      const src = addSource({ title: f.name.replace(/\.[a-z0-9]+$/i, ""), text, by: "you" }); src.attached = f.name; src.access = "full";
-      status(`${f.name} added to shared sources.`); kickLearning();
+      const r = admitDocument(S.profile, { title: f.name.replace(/\.[a-z0-9]+$/i, ""), text, by: "you", attached: f.name, fileKey: f.name + ":" + f.size });
+      status(r.action === "skipped" ? `${f.name} is already in the library as ${citeLabel(r.s)} (S${r.s.n}).` : r.action === "upgraded" ? `${f.name} completed ${citeLabel(r.s)}, which was held as an abstract only. It is now read in full.` : `${f.name} added to shared sources.`);
+      saveProfiles(); renderSources(); kickLearning();
     }
   }
   renderAttach();
@@ -892,6 +895,8 @@ function init() {
   $("btnAddUrl").onclick = () => { const u = $("srcUrl").value.trim(); if (!u) return; $("srcUrl").value = ""; fetchIntoSource(addSource({ url: u, by: "link" })); };
   $("srcList").addEventListener("click", (e) => {
     const d = e.target.dataset;
+    if (d.dupkeep) { resolveDuplicate(d.dupkeep, "both"); return; }
+    if (d.dupdrop) { resolveDuplicate(d.dupdrop, "drop"); return; }
     if (d.del) { const gone = S.profile.sources.find((s) => s.id === d.del); if (gone) { forgetSource(gone); tomb(S.profile, gone.id); } S.profile.sources = S.profile.sources.filter((s) => s.id !== d.del); renderLearn(); }
     if (d.on) { const s = S.profile.sources.find((x) => x.id === d.on); s.on = e.target.checked; KB.dirty = true; }
     if (d.read) { fetchIntoSource(S.profile.sources.find((x) => x.id === d.read)); }

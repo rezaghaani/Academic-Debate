@@ -553,3 +553,11 @@ details.abs p{margin-top:4px;line-height:1.5}
 .lib-tabs{flex-wrap:nowrap;max-width:100%;overflow-x:auto;scrollbar-width:none}
 .lib-tabs::-webkit-scrollbar{display:none}
 .lib-tabs .toggle{padding:0 8px;white-space:nowrap;flex:none}
+
+/* references checked under an answer */
+.doi-check{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--fill);font-size:13px;line-height:1.5}
+.doi-check .doi-h{font-weight:600;margin-bottom:4px}
+.doi-row{padding:3px 0}
+.doi-row .acc{margin-right:4px}
+.ax-cite-unknown{color:var(--danger)}
+.doi-row .link-btn,.acc-help .link-btn{display:inline;height:auto;padding:0;margin:0 0 0 8px;font-size:inherit;vertical-align:baseline}

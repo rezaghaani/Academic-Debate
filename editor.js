@@ -106,6 +106,20 @@ const buildSrc = (d) => d.pre + d.lead + d.blocks.map((b) => b.src + b.sep).join
 // ================= inline LaTeX -> HTML =================
 const FMT = { textbf: "b", textit: "i", emph: "i", textsl: "i", underline: "u", texttt: "code", textsc: "span", textsf: "span", textrm: "span", textup: "span", mbox: "span" };
 const CITE = /^(cite|citep|citet|citealp|citealt|citeauthor|citeyear|parencite|textcite|autocite|footcite|nocite|Cite|Citep|Citet)$/;
+// \cite{S11} and \cite{smith2021cerium} both show as author-year from the library, or from the .bib file
+function citeChip(cmd, list) {
+  const keys = list.split(",").map((k) => k.trim()).filter(Boolean), narrative = /^(citet|textcite|Citet)$/.test(cmd);
+  const parts = keys.map((k) => {
+    const s = sourceByKey(k);
+    if (s && citeMap(S.profile).has(s.id)) return { k, label: citeLabel(s, { narrative }), doi: sourceDoi(s) };
+    const b = ED.bib?.get(k);
+    if (b?.author) { const fam = b.author.split(/\s+and\s+/i).map((a) => (a.includes(",") ? a.split(",")[0] : a.trim().split(/\s+/).pop()).trim()); const who = fam.length === 1 ? fam[0] : fam.length === 2 ? `${fam[0]} and ${fam[1]}` : `${fam[0]} et al.`; return { k, label: narrative ? `${who} (${b.year})` : `${who}, ${b.year}`, doi: b.doi }; }
+    return { k, label: s ? "S" + s.n : k, unknown: !s };
+  });
+  if (cmd === "nocite") return { text: "", title: "" };
+  const text = narrative ? parts.map((x) => x.label).join("; ") : "(" + parts.map((x) => x.label).join("; ") + ")";
+  return { text, unknown: parts.some((x) => x.unknown), title: "Citation: " + parts.map((x) => x.k + (x.doi ? " (doi " + x.doi + ")" : x.unknown ? " (not in the library or the .bib file)" : "")).join(", ") };
+}
 const REF = /^(ref|eqref|autoref|cref|Cref|pageref|nameref|vref)$/;
 const SYM = { ldots: "…", dots: "…", textendash: "–", textemdash: "—", LaTeX: "LaTeX", TeX: "TeX", textbackslash: "\\",
   textasciitilde: "~", textasciicircum: "^", S: "§", P: "¶", copyright: "©", textregistered: "®", texttrademark: "™",
@@ -146,7 +160,7 @@ function inline(s) {
       if (!args.length && /^[a-zA-Z]/.test(m[0]) && s[k] === " " && SYM[name] !== undefined) {} // keep the space as text
       const src = s.slice(i, k);
       let html, cls = "ax-cmd", title;
-      if (CITE.test(name)) { html = "[" + esc(args.at(-1) || "") + "]"; cls = "ax-cite"; title = "Citation: " + (args.at(-1) || ""); }
+      if (CITE.test(name)) { const c = citeChip(name, args.at(-1) || ""); html = esc(c.text); cls = "ax-cite" + (c.unknown ? " ax-cite-unknown" : ""); title = c.title; }
       else if (REF.test(name)) { html = (name === "eqref" ? "(" : "") + esc(args[0] || "?") + (name === "eqref" ? ")" : ""); cls = "ax-ref"; title = "Reference to " + (args[0] || ""); }
       else if (name === "label" || name === "noindent" || name === "centering" || name === "par" || name === "index" || name === "nopagebreak") { html = ""; cls = "ax-hide"; }
       else if (name === "footnote") { html = "<sup>*</sup>"; cls = "ax-fn"; title = args[0] || ""; }
@@ -347,6 +361,18 @@ function newDoc(src, { name, path } = {}) {
   S.profile.docs.unshift(d); saveDocs(); return d;
 }
 
+// the manuscript's .bib file, so \cite keys not in the library still show as author-year
+async function loadBib(d) {
+  ED.bib = new Map();
+  const path = bibPathOf(d); if (!path || !cfg("ghToken") || !cfg("ghRepo")) return;
+  try { const t = await readBib(path); if (S.doc !== d) return; ED.bib = new Map(parseBib(t).map((e) => [e.key, e])); refreshCites(); } catch {}
+}
+function refreshCites() {
+  document.querySelectorAll("#paper .ax-cite").forEach((el) => {
+    const m = (el.dataset.src || "").match(/^\\(\w+)\*?(?:\[[^\]]*\])*\{([^}]*)\}/); if (!m) return;
+    const c = citeChip(m[1], m[2]); el.textContent = c.text; el.title = c.title; el.classList.toggle("ax-cite-unknown", !!c.unknown);
+  });
+}
 function openDoc(id) {
   if (S.busy) { status("Wait for the current answer to finish, or press Stop.", true); return; }
   const d = S.profile.docs.find((x) => x.id === id); if (!d) return;
@@ -360,6 +386,7 @@ function openDoc(id) {
   $("edName").textContent = d.name;
   setView("text");
   renderPaper(); renderTarget(); renderSources(); render(); renderDocs(); closeSheets();
+  loadBib(d);
   setSaveLabel(d.path ? `GitHub: ${d.path}` : "Saved on this device");
 }
 
@@ -719,8 +746,9 @@ function initEditor() {
     if (lk && getSelection().isCollapsed) { editBlockSource(+lk.dataset.i); return; }
     // a click on a citation, maths or other chip puts the cursor just after it
     const ax = e.target.closest(".ax");
-    const sk = ax?.classList.contains("ax-cite") && ax.dataset.src.match(/\{\s*S(\d+)/);
-    if (sk && getSelection().isCollapsed) { showEvidence(sk[1], ""); return; }
+    const ck = ax?.classList.contains("ax-cite") && (ax.dataset.src.match(/\{([^}]*)\}\s*$/) || [])[1];
+    const cs = ck && ck.split(",").map((k) => sourceByKey(k.trim())).find(Boolean);
+    if (cs && getSelection().isCollapsed) { showEvidence(cs.n, ""); return; }
     if (ax && ax.closest('[contenteditable="true"]') && getSelection().isCollapsed) {
       let top = ax; while (top.parentElement?.closest(".ax")) top = top.parentElement.closest(".ax");
       const r = document.createRange(); r.setStartAfter(top); r.collapse(true);

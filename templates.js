@@ -222,15 +222,15 @@ async function buildPptx(tpl, deck) {
       if (m.none) { lines.push("NO SOURCE given for one claim on this slide."); problems++; continue; }
       const c = checkQuote(m.n, m.q); if (c.s) cited.set(m.n, c.s);
       if (!c.ok) problems++;
-      lines.push(`S${m.n} [${c.label}] "${m.q}" (${srcShort(c.s) || "unknown source"})`);
+      lines.push(`${c.s ? citeLabel(c.s) : "S" + m.n} [${c.label}] "${m.q}"${sourceDoi(c.s || {}) ? " doi:" + sourceDoi(c.s) : ""}`);
     }
     out.evidence = lines;
     out.srcNums = [...new Set(ev.filter((m) => !m.none).map((m) => m.n))];
     return out;
   });
-  const srcList = [...cited.values()].sort((a, b) => a.n - b.n);
-  for (let i = 0; i < srcList.length; i += 8)
-    built.push({ kind: "content", title: srcList.length > 8 ? `Sources (${i / 8 + 1})` : "Sources", bullets: srcList.slice(i, i + 8).map((s) => ({ lvl: 0, text: `S${s.n}  ${srcShort(s)}${s.url ? " \u00b7 " + s.url : ""}` })), table: [], notes: "", evidence: [], srcNums: [], small: true });
+  const srcList = [...cited.values()].sort(referenceSort);
+  for (let i = 0; i < srcList.length; i += 6)
+    built.push({ kind: "content", title: srcList.length > 6 ? `References (${i / 6 + 1})` : "References", bullets: srcList.slice(i, i + 6).map((s) => ({ lvl: 0, text: referenceEntry(s) })), table: [], notes: "", evidence: [], srcNums: [], small: true });
   if (!notesMaster) {
     const ev = built.flatMap((b, k) => b.evidence.map((e) => `Slide ${k + 1}: ${e}`));
     for (let i = 0; i < ev.length; i += 7) built.push({ kind: "content", title: "Evidence", bullets: ev.slice(i, i + 7).map((t) => ({ lvl: 0, text: t })), table: [], notes: "", evidence: [], srcNums: [], small: true });
@@ -272,7 +272,7 @@ async function buildPptx(tpl, deck) {
       shapes += tableFrame(sid++, box ? box[0] : Math.round(W * 0.07), top, box ? box[2] : Math.round(W * 0.86), sl.table);
     }
     if (sl.srcNums.length) {
-      const txt = "Sources: " + sl.srcNums.map((m) => `S${m} ${srcShort(S.profile.sources.find((x) => x.n === m)).slice(0, 38)}`).join("; ");
+      const txt = "Sources: " + sl.srcNums.map((m) => { const s = S.profile.sources.find((x) => x.n === m); return s ? citeLabel(s) : "S" + m; }).join("; ");
       shapes += textBox(sid++, Math.round(W * 0.05), Math.round(H * 0.905), Math.round(W * 0.72), Math.round(H * 0.05), aPara(txt, 0, 'sz="900"'));
     }
     zip.file(`ppt/slides/slide${n}.xml`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld ${NS}><p:cSld><p:spTree>${GRP}${shapes}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`);
@@ -328,7 +328,7 @@ async function buildDocx(tpl, md) {
   const evidence = []; let problems = 0;
   const take = (text) => {
     const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z(\[])/);
-    return sentences.map((s) => { const r = splitMarks(s); r.marks.forEach((m) => evidence.push({ ...m, claim: r.clean })); const cite = r.marks.filter((m) => !m.none).map((m) => `[S${m.n}]`).join("");
+    return sentences.map((s) => { const r = splitMarks(s); r.marks.forEach((m) => evidence.push({ ...m, claim: r.clean })); const ns = [...new Set(r.marks.filter((m) => !m.none).map((m) => m.n))], cite = ns.length ? citeGroup(ns.map((n) => sourceByN(n) || { n, id: "x" + n })) : "";
       if (!cite) return r.clean;
       const end = r.clean.match(/[.!?:;]$/)?.[0] || "";
       return (end ? r.clean.slice(0, -1) : r.clean) + " " + cite + end; }).join(" ");
@@ -362,11 +362,11 @@ async function buildDocx(tpl, md) {
     for (const e of evidence) {
       if (e.none) { rows.push([e.claim, "none", "", "NO SOURCE"]); problems++; continue; }
       const c = checkQuote(e.n, e.q); if (c.s) cited.set(e.n, c.s); if (!c.ok) problems++;
-      rows.push([e.claim, `S${e.n}`, e.q ? `\u201c${e.q}\u201d` : "", c.label]);
+      rows.push([e.claim, c.s ? citeLabel(c.s) : `S${e.n}`, e.q ? `\u201c${e.q}\u201d` : "", c.label]);
     }
+    xml += para("References", P("heading 1"));
+    for (const s of [...cited.values()].sort(referenceSort)) xml += para(referenceEntry(s), P("bibliography") || null);
     xml += para("Evidence", P("heading 1")) + table(rows);
-    xml += para("Sources", P("heading 1"));
-    for (const s of [...cited.values()].sort((a, b) => a.n - b.n)) xml += para(`S${s.n}. ${s.title}${s.url ? ". " + s.url : ""}`, null);
   }
 
   // place into the template body
@@ -445,7 +445,7 @@ Rules:
 - Start a section divider slide with "## [section] Section name".
 - A slide may hold a small Markdown table instead of bullets.
 - At most 6 bullets per slide and about 12 words per bullet.
-- Every fact or number carries its evidence marker [S#: "quote"]. The app turns markers into a source line on the slide and puts the quotes in the speaker notes.
+- Every fact or number carries its evidence marker [S#: "quote"]. The app turns markers into an author-year source line on the slide, puts the quotes in the speaker notes and adds a References slide.
 - Don't add a references slide; the app adds one.
 - The template "${tpl.name}" has these layouts: ${tpl.info.layouts.join(", ")}.${(S.profile.figures || []).length ? `
 - Figures you can place, one per slide, on a line of its own as ![caption](fig:ID): ${S.profile.figures.slice(-12).map((f) => `fig:${f.id} (${f.caption})`).join("; ")}.` : ""}
@@ -455,7 +455,7 @@ Request: ${instructions || "A clear summary deck of the work so far."}`;
 
 Rules:
 - Use ## and ### headings, paragraphs, bullet lists and Markdown tables.
-- Every fact or number carries its evidence marker [S#: "quote"]. The app turns markers into [S#] citations and adds an Evidence table and a source list at the end, so don't write your own reference list.
+- Every fact or number carries its evidence marker [S#: "quote"]. The app turns markers into author-year citations such as (Smith et al., 2021), adds the reference list and an Evidence table at the end, so don't write your own reference list.
 - The report will be laid out with the Word template "${tpl.name}".
 
 Request: ${instructions || "A clear written summary of the work so far."}`;
