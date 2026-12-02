@@ -360,9 +360,10 @@ async function send(kind = "chat", opts = {}) {
   const t = { id: uid(), user: text, mode, sides, expert: $("expertPick").value,
     images: S.pending.filter((a) => a.kind === "image").map((a) => a.data), claude: null, gpt: null, kept: null };
   if (opts.create) { t.create = opts.create; t.prompt = opts.prompt; t.sides = mode === "claude" || mode === "gpt" ? [mode] : ["claude", "gpt"]; }
+  if (opts.figure) { t.figure = opts.figure; t.prompt = opts.prompt; }
   if (S.doc) {
     flushEdits();
-    if (S.target && !opts.create && mode !== "image" && mode !== "research") {
+    if (S.target && !opts.create && !opts.figure && mode !== "image" && mode !== "research") {
       const src = targetSource();
       t.target = { text: S.target.text, src };
       t.prompt = targetPrompt(text, S.target.text, src);
@@ -410,7 +411,7 @@ async function runPair(t, signal) {
   sides.forEach((s) => (t[s] = { status: "thinking" }));
   render();
   await Promise.all(sides.map(async (s) => {
-    try { t[s] = { text: await runOne(s, t, signal, null, (txt) => { t[s] = { streaming: true, text: txt }; streamRender(); }) }; }
+    try { t[s] = { text: await runOne(s, t, signal, null, (txt) => { t[s] = { streaming: true, text: txt }; streamRender(); }) }; if (t.figure) { render(); drawFigureFor(t, s); } }
     catch (e) { if (e.name === "AbortError") throw e; t[s] = { error: e.message }; }
     saveConv(); render();
   }));
@@ -582,6 +583,7 @@ function renderTurn(t) {
       body.appendChild(md(isKept ? t.kept : r.text));
     }
     if (r.streaming) body.classList.add("streaming");
+    if (t.figure && r.text && !r.streaming) body.prepend(figureBlock(t, s));
     card.appendChild(body);
     if (r.text != null && !r.image && !r.streaming) card.appendChild(actions(t, isKept ? t.kept : r.text, s));
     pair.appendChild(card);
@@ -825,7 +827,7 @@ function init() {
   $("btnSettings").onclick = () => { openDrawer("settings"); renderUsage(); };
   // phones: the nav keeps Library; everything else moves into this menu
   $("btnMore").onclick = () => {
-    const items = [["btnDocs", "Manuscripts"], ["btnSkills", "Skills"], ["btnExperts", "Experts"], ["btnTemplates", "Templates"], ["btnNew", S.doc ? "Clear this chat" : "New chat"], ["btnSettings", "Settings"]];
+    const items = [["btnFigure", "Figure from data"], ["btnDocs", "Manuscripts"], ["btnSkills", "Skills"], ["btnExperts", "Experts"], ["btnTemplates", "Templates"], ["btnNew", S.doc ? "Clear this chat" : "New chat"], ["btnSettings", "Settings"]];
     modal(`<div class="menu">${items.map(([id, label]) => `<button data-go="${id}">${label}</button>`).join("")}</div>`);
     $("modalBody").querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { closeModal(); $(b.dataset.go).click(); }));
   };
@@ -878,6 +880,8 @@ function init() {
   initFactCheck();
   initWatch();
   initTables();
+  initVoice();
+  $("edReview").onclick = () => { flushEdits(); openReviews(); };
   if (ghReady()) setTimeout(async () => { if (!(await adoptRemoteProfiles())) syncProfile(S.profile); }, 1500);
   initEditor();
   const ro = new ResizeObserver(() => document.documentElement.style.setProperty("--composer-h", document.querySelector(".composer").offsetHeight + "px"));

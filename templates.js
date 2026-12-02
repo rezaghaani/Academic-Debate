@@ -135,6 +135,7 @@ function parseDeck(md) {
     if ((m = l.match(/^\s*(?:notes?|speaker notes)\s*:\s*(.*)$/i))) { cur.notes += m[1]; cur.inNotes = true; continue; }
     if (cur.inNotes && l.trim() && !/^\s*([-*\u2022]|\|)/.test(l)) { cur.notes += " " + l.trim(); continue; }
     if ((m = l.match(/^(\s*)[-*\u2022]\s+(.*)$/))) { cur.inNotes = false; cur.bullets.push({ lvl: m[1].replace(/\t/g, "  ").length >= 2 ? 1 : 0, text: m[2] }); continue; }
+    if ((m = l.match(/^\s*!\[([^\]]*)\]\(fig:([\w-]+)\)/))) { cur.inNotes = false; cur.image = { caption: m[1], id: m[2] }; continue; }
     if (/^\s*\|/.test(l)) { cur.inNotes = false; if (/^\s*\|?\s*:?-{2,}/.test(l)) continue; cur.table.push(l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim())); continue; }
     if (l.trim()) cur.bullets.push({ lvl: 0, text: l.trim() });
   }
@@ -240,7 +241,8 @@ async function buildPptx(tpl, deck) {
   const newRels = [];
   built.forEach((sl, k) => {
     const n = k + 1;
-    const lay = sl.kind === "title" ? L.title : sl.kind === "section" ? L.section : sl.table.length && !sl.bullets.length ? L.tableL : L.content;
+    const fig = sl.image && (S.profile.figures || []).find((f) => f.id === sl.image.id);
+    const lay = sl.kind === "title" ? L.title : sl.kind === "section" ? L.section : fig || (sl.table.length && !sl.bullets.length) ? L.tableL : L.content;
     const titlePh = lay.phs.find((p) => p.type === "ctrTitle") || lay.phs.find((p) => p.type === "title");
     const subPh = lay.phs.find((p) => p.type === "subTitle") || (sl.kind === "title" ? content(lay)[0] : null);
     const bodyPh = sl.kind === "title" ? null : content(lay).sort((a, b) => a.idx - b.idx)[0];
@@ -248,7 +250,18 @@ async function buildPptx(tpl, deck) {
     if (titlePh) shapes += phShape(sid++, titlePh.attrs, aPara(sl.title), "Title");
     if (sl.kind === "title" && subPh && sl.subtitle) shapes += phShape(sid++, subPh.attrs, aPara(sl.subtitle), "Subtitle");
     if (sl.kind === "section" && bodyPh && sl.bullets.length) shapes += phShape(sid++, bodyPh.attrs, sl.bullets.map((b) => aPara(b.text)).join(""), "Text");
-    if (sl.kind === "content" && sl.bullets.length) {
+    if (fig) {
+      const bytes = Uint8Array.from(atob(fig.png.split(",")[1]), (c) => c.charCodeAt(0));
+      const iw = (bytes[16] << 24 | bytes[17] << 16 | bytes[18] << 8 | bytes[19]) >>> 0, ih = (bytes[20] << 24 | bytes[21] << 16 | bytes[22] << 8 | bytes[23]) >>> 0;
+      const bx = Math.round(W * 0.07), by = Math.round(H * 0.22), bw = Math.round(W * 0.86), bh = Math.round(H * 0.58);
+      const sc = Math.min(bw / iw, bh / ih), w = Math.round(iw * sc), h = Math.round(ih * sc);
+      zip.file(`ppt/media/adimg${n}.png`, bytes);
+      shapes += `<p:pic><p:nvPicPr><p:cNvPr id="${sid++}" name="Figure"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdImg"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${bx + Math.round((bw - w) / 2)}" y="${by}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
+      if (sl.image.caption) shapes += textBox(sid++, bx, by + h + Math.round(H * 0.015), bw, Math.round(H * 0.06), aPara(sl.image.caption, 0, 'sz="1200"'));
+      if (sl.bullets.length) sl.notes = [sl.notes, ...sl.bullets.map((b) => b.text)].filter(Boolean).join(" ");
+      sl._imgRel = `adimg${n}.png`;
+    }
+    if (sl.kind === "content" && sl.bullets.length && !fig) {
       const rpr = sl.small ? 'sz="1400"' : "";
       if (bodyPh) shapes += phShape(sid++, bodyPh.attrs, sl.bullets.map((b) => aPara(b.text, b.lvl, rpr)).join(""), "Content");
       else shapes += textBox(sid++, Math.round(W * 0.07), Math.round(H * 0.24), Math.round(W * 0.86), Math.round(H * 0.6), sl.bullets.map((b) => aPara((b.lvl ? "    \u2013 " : "\u2022 ") + b.text, 0, 'sz="1800"')).join(""));
@@ -264,6 +277,7 @@ async function buildPptx(tpl, deck) {
     }
     zip.file(`ppt/slides/slide${n}.xml`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld ${NS}><p:cSld><p:spTree>${GRP}${shapes}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`);
     let rels = `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/${lay.file.split("/").pop()}"/>`;
+    if (sl._imgRel) { rels += `<Relationship Id="rIdImg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${sl._imgRel}"/>`; if (!/Extension="png"/i.test(ct)) ct = ct.replace("<Default ", '<Default Extension="png" ContentType="image/png"/><Default '); }
     ct = ct.replace("</Types>", `<Override PartName="/ppt/slides/slide${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/></Types>`);
     const noteText = [sl.notes, sl.evidence.length ? "Evidence:" : "", ...sl.evidence].filter(Boolean);
     if (notesMaster && noteText.length) {
@@ -433,7 +447,8 @@ Rules:
 - At most 6 bullets per slide and about 12 words per bullet.
 - Every fact or number carries its evidence marker [S#: "quote"]. The app turns markers into a source line on the slide and puts the quotes in the speaker notes.
 - Don't add a references slide; the app adds one.
-- The template "${tpl.name}" has these layouts: ${tpl.info.layouts.join(", ")}.
+- The template "${tpl.name}" has these layouts: ${tpl.info.layouts.join(", ")}.${(S.profile.figures || []).length ? `
+- Figures you can place, one per slide, on a line of its own as ![caption](fig:ID): ${S.profile.figures.slice(-12).map((f) => `fig:${f.id} (${f.caption})`).join("; ")}.` : ""}
 
 Request: ${instructions || "A clear summary deck of the work so far."}`;
   return `Write a report from this conversation's kept answers and the shared sources, for the request below. Write ONLY the report in Markdown, starting with "# Title", with nothing before it.

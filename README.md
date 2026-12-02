@@ -58,6 +58,14 @@ When you ask or write, both models receive the same material: the relevant topic
 
 **Research gaps.** In the **Topics** tab, **Find research gaps** lists conflicts between studies, topics resting on one or two papers, materials and conditions never studied together, and conditions only tested within a narrow range, all computed from your knowledge graph without any model. **Explain and rank** asks one model to pick the strongest five, cite the evidence and suggest a study design.
 
+## Peer review, figures and notes
+
+**Review** (in the editor) runs a simulated peer review for a journal you name. The reviewers are the profile's experts (or three general roles), alternating between Claude and ChatGPT so their reports are independent, with the library's evidence at hand; an editor then writes the decision. For real reviews, paste the decision letter and comments. **Draft response letter** writes a point-by-point response, and every change it proposes arrives in the manuscript as a tracked change; the letter downloads as Markdown or as a Word file with your template.
+
+**Figure** (next to the message box, or **Plot** on an extraction table) takes a CSV and a description. Each model that is switched on writes matplotlib code, which runs in your browser (the first figure takes about 20 seconds while Python loads). Insert a figure into the open manuscript (the PNG is uploaded to `figures/` in your repository and a figure environment added), download PNG or SVG, or **Use in slides**: Create > PowerPoint can then place it on a slide.
+
+**Dictate** turns speech into text in the message box (built into Chrome, Edge and Safari; otherwise OpenAI transcription with your key). **Note** saves whatever is in the message box, typed or dictated, as a note in the profile's library, where it is learned and searchable.
+
 ## Templates and files
 
 Open **Templates** to add the current profile's own templates; the first of each kind becomes the default.

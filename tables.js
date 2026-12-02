@@ -65,8 +65,14 @@ function showTable(id) {
     <div class="cmp-wrap"><table class="cmp xt"><thead><tr><th>Document</th>${t.columns.map((c) => `<th>${esc(c.name)}</th>`).join("")}</tr></thead><tbody>
     ${docs.map((s) => `<tr><td><b>S${s.n}</b><div class="cmp-src">${esc((s.meta?.authors || "").split(";")[0])} ${esc(s.meta?.year || "")}</div></td>${t.columns.map((c) => cellHtml(t, s.id, c)).join("")}</tr>`).join("")}
     </tbody></table></div>
-    <div class="row"><button class="ghost" id="xtCsv">Download CSV</button><button class="ghost" id="xtPause">${t.paused ? "Resume filling" : "Pause filling"}</button><button class="ghost" id="xtDel" style="color:var(--danger)">Delete table</button><span style="flex:1"></span><button class="primary" onclick="closeModal()">Done</button></div>`);
+    <div class="row"><button class="ghost" id="xtCsv">Download CSV</button><button class="ghost" id="xtPlot">Plot</button><button class="ghost" id="xtPause">${t.paused ? "Resume filling" : "Pause filling"}</button><button class="ghost" id="xtDel" style="color:var(--danger)">Delete table</button><span style="flex:1"></span><button class="primary" onclick="closeModal()">Done</button></div>`);
   $("modalBody").querySelectorAll(".cellv[data-s]").forEach((x) => x.addEventListener("click", () => x.dataset.q && showEvidence(x.dataset.s, decodeURIComponent(x.dataset.q))));
+  $("xtPlot").onclick = () => {
+    const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const pick = (cl) => cl?.claude?.value ?? cl?.gpt?.value ?? "";
+    const csv = [["document", "year", ...t.columns.map((c) => c.name)], ...docs.map((s) => [`S${s.n}`, s.meta?.year || "", ...t.columns.map((c) => pick(t.rows[s.id]?.[c.name]))])].map((r) => r.map(q).join(",")).join("\n");
+    closeModal(); closeSheets(); openFigureMaker({ name: slugify(t.name) + ".csv", csv });
+  };
   $("xtPause").onclick = () => { t.paused = !t.paused; saveProfiles(); showTable(id); if (!t.paused) kickLearning(); };
   $("xtDel").onclick = () => { if (!confirm(`Delete the table "${t.name}"?`)) return; p.tables = p.tables.filter((x) => x !== t); tomb(p, t.id); saveProfiles(); closeModal(); renderTables(); };
   $("xtCsv").onclick = () => {

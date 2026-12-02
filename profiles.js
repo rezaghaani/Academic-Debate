@@ -114,7 +114,8 @@ async function putFileB64(path, b64, branch, message) {
   try { sha = (await gh(`/contents/${encodePath(path)}?ref=${encodeURIComponent(branch)}`)).sha; } catch (e) { if (e.status !== 404) throw e; }
   return gh(`/contents/${encodePath(path)}`, { method: "PUT", body: JSON.stringify({ message, content: b64, branch, sha }) });
 }
-const slimConvForGit = (c) => ({ ...c, sources: undefined, turns: (c?.turns || []).map((t) => ({ ...t, images: [], gpt: t.gpt?.image ? { ...t.gpt, image: "(image not saved)" } : t.gpt })) });
+const slimSide = (r) => r && (r.image || r.fig || r.svg) ? { ...r, image: r.image ? "(image not saved)" : undefined, fig: undefined, svg: undefined } : r;
+const slimConvForGit = (c) => ({ ...c, sources: undefined, turns: (c?.turns || []).map((t) => ({ ...t, images: [], claude: slimSide(t.claude), gpt: slimSide(t.gpt), figure: t.figure ? { ...t.figure, csv: t.figure.csv.slice(0, 200000) } : undefined })) });
 
 async function backupProfile(p = S.profile) {
   const br = dataBranch(), dir = `profiles/${p.slug}`;

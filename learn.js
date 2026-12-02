@@ -283,11 +283,11 @@ function allowedNow() {
   return true;
 }
 function nextJob(p) {
-  const pool = p.sources.filter((s) => s.text && s.text.replace(/\s+/g, "").length > 200 && !(s.learn?.failed >= 3));
+  const pool = p.sources.filter((s) => s.text && (s.note || s.text.replace(/\s+/g, "").length > 200) && !(s.learn?.failed >= 3));
   let s = pool.find((x) => !x.learn?.indexed); if (s) return { s, step: "index" };
   if (cfg("oaiKey")) { s = pool.find((x) => !x.learn?.embedded); if (s) return { s, step: "embed" }; }
   const canRead = deepOn() && (cfg("anthKey") || cfg("oaiKey"));
-  if (canRead) { s = pool.find((x) => !x.learn?.digested && x.access !== "abstract"); if (s) return { s, step: "digest" }; }
+  if (canRead) { s = pool.find((x) => !x.learn?.digested && x.access !== "abstract" && !x.note); if (s) return { s, step: "digest" }; }
   if (canRead && reviewOn()) { s = pool.find((x) => x.learn?.digested && !x.learn?.reviewed && x.access !== "abstract"); if (s) return { s, step: "review" }; }
   // free Crossref lookups: DOI, citation key, retractions (re-checked monthly)
   s = pool.find((x) => (x.learn?.digested || x.meta?.title) && (!x.ref || Date.now() - (x.ref.checkedAt || 0) > 30 * 864e5) && !(x.learn?.refFailed >= 2));
@@ -302,9 +302,9 @@ function nextSummary(p) {
     .sort((a, b) => b.n - a.n)[0]?.e || null;
 }
 function learnCounts(p = S.profile) {
-  const pool = p.sources.filter((s) => s.text && s.text.replace(/\s+/g, "").length > 200);
+  const pool = p.sources.filter((s) => s.text && (s.note || s.text.replace(/\s+/g, "").length > 200));
   const canRead = deepOn() && (cfg("anthKey") || cfg("oaiKey"));
-  const done = (s) => s.learn?.indexed && (!cfg("oaiKey") || s.learn?.embedded) && (!canRead || s.access === "abstract" || (s.learn?.digested && (!reviewOn() || s.learn?.reviewed)));
+  const done = (s) => s.learn?.indexed && (!cfg("oaiKey") || s.learn?.embedded) && (!canRead || s.access === "abstract" || s.note || (s.learn?.digested && (!reviewOn() || s.learn?.reviewed)));
   return { total: pool.length, done: pool.filter(done).length, failed: pool.filter((s) => s.learn?.failed >= 3).length };
 }
 function kickLearning() { if (learnMode() !== "manual" || LEARN.manualGo) learnLoop(); renderLearn(); }
@@ -357,11 +357,11 @@ async function runJob(p, job) {
 }
 
 // one call to the chosen side ("claude" or "gpt"); the reading model setting applies to the reader
-async function askSide(side, system, user, { reader = false, maxTokens = 8000 } = {}) {
+async function askSide(side, system, user, { reader = false, maxTokens = 8000, effort = "low", purpose = "learn" } = {}) {
   const m = cfg("learnModel"), own = reader && m ? (m.startsWith("gpt:") ? m.slice(4) : m) : undefined;
   return side === "gpt"
-    ? (await gptCall({ system, input: [{ role: "user", content: user }], effort: "low", model: own, tag: { purpose: "learn" } })).text
-    : (await claudeCall({ system, messages: [{ role: "user", content: user }], effort: "low", maxTokens, model: own, tag: { purpose: "learn" } })).text;
+    ? (await gptCall({ system, input: [{ role: "user", content: user }], effort, model: own, tag: { purpose } })).text
+    : (await claudeCall({ system, messages: [{ role: "user", content: user }], effort, maxTokens, model: own, tag: { purpose } })).text;
 }
 const sideName = (side) => side === "gpt" ? "ChatGPT" : "Claude";
 function parseJson(text) {

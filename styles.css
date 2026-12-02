@@ -515,3 +515,14 @@ label.btn{cursor:pointer}
 details.abs{margin-top:4px;font-size:13px;color:var(--text-2)}
 details.abs summary{cursor:pointer;color:var(--accent-link);font-size:12.5px}
 details.abs p{margin-top:4px;line-height:1.5}
+
+/* ================= stage 4: figures, dictation, review ================= */
+.fig-result{margin-bottom:10px}
+.fig-result img{display:block;max-width:100%;background:#fff;border-radius:var(--r-thumb);box-shadow:0 0 0 1px var(--hairline)}
+.fig-result .card-actions{border-top:0;padding-top:4px;margin-top:4px}
+#btnMic.rec{color:#fff;background:var(--danger);animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.75}}
+.rv-roles{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:10px}
+.rv-role{display:flex!important;align-items:center;gap:6px;margin:0!important;color:var(--text)!important;font-size:14px!important}
+.rv-role input{width:auto!important;margin:0!important}
+.rv-tabs{flex-wrap:wrap}
