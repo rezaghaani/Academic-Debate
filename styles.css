@@ -475,3 +475,26 @@ label.btn{cursor:pointer}
 .skill-ctl{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
 .skill-ctl select{height:28px;border:0;border-radius:var(--r-pill);background:var(--fill);padding:0 10px;font-size:12.5px;font-weight:500}
 .sk-pick{cursor:pointer}
+
+/* ================= stage 2: track changes, fact-check ================= */
+.paper .tc-card{margin:1em -.6em;padding:.6em .8em .8em;border-radius:10px;background:var(--hover);box-shadow:0 0 0 1px var(--hairline)}
+.tc-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font:600 12px var(--font);color:var(--text-2);margin-bottom:.5em;text-align:left;flex-wrap:wrap}
+.tc-all{display:flex;gap:6px}
+.tc-all button,.tc-done button{font:500 12px var(--font);color:var(--accent-link);padding:2px 6px;border-radius:6px}
+.tc-all button:hover,.tc-done button:hover{background:var(--fill)}
+.tc-body del{background:rgba(255,59,48,0.12);color:var(--text-2);text-decoration-color:rgba(255,59,48,0.7);border-radius:3px}
+.tc-body ins{background:rgba(52,199,89,0.18);text-decoration:none;border-radius:3px}
+.tc-hunk.accept del,.tc-hunk.reject ins{display:none}
+.tc-hunk.accept ins,.tc-hunk.reject del{background:none;text-decoration:none;color:inherit}
+.tc-btns{display:inline-flex;gap:2px;vertical-align:1px;margin-left:2px}
+.tc-btns button{width:22px;height:22px;border-radius:50%;font:600 12px var(--font);line-height:22px;padding:0}
+.tc-ok{background:rgba(52,199,89,0.2);color:#1f8a3b}.tc-no{background:rgba(255,59,48,0.15);color:var(--danger)}
+.tc-done{font:500 11px var(--font);color:var(--text-3)}
+::highlight(fc-ok){background-color:rgba(52,199,89,0.16)}
+::highlight(fc-part){background-color:rgba(255,159,10,0.22)}
+::highlight(fc-none){background-color:rgba(142,142,147,0.25);text-decoration:underline dotted}
+::highlight(fc-bad){background-color:rgba(255,59,48,0.2);text-decoration:underline wavy rgba(255,59,48,0.8)}
+.fc-counts{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.fc-k{font:600 12px var(--font);padding:4px 10px;border-radius:var(--r-pill)}
+.fc-k.fc-ok{background:rgba(52,199,89,0.16);color:#1f8a3b}.fc-k.fc-part{background:rgba(255,159,10,0.18);color:#b25000}
+.fc-k.fc-none{background:var(--fill-2);color:var(--text-2)}.fc-k.fc-bad{background:rgba(255,59,48,0.14);color:var(--danger)}

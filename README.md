@@ -42,6 +42,14 @@ When you ask or write, both models receive the same material: the relevant topic
 
 **Back up to GitHub** also writes the knowledge as plain JSON-lines files in `profiles/<folder>/knowledge/`: `documents.jsonl`, `claims.jsonl`, `entities.jsonl` and `links.jsonl` (about, evidence, supports, contradicts). Any model, Python or R can read them, and the GitHub history shows what each learning run added.
 
+## References, fact-check and track changes
+
+**References.** While learning, every document is matched to its Crossref record (DOI, authors, journal, year) and checked for retractions, corrections and expressions of concern; the Library shows the result on each document and re-checks monthly. In the editor, **References** replaces S-number citations with real BibTeX keys, adds the missing entries to your .bib file on GitHub (existing entries are kept), and checks every reference in the .bib file against Crossref.
+
+**Fact-check.** In the editor, **Fact-check** compares every checkable sentence with the library (and with the document it cites) and highlights it: green supported, orange partly supported or quote not verified, grey no support, red contradicted. Double-click a highlighted sentence to see the evidence and use **Ask to fix**, which selects the sentence and writes the request for you.
+
+**Track changes.** Rewrites from the chat no longer replace text directly: the passage shows each changed sentence struck through with its replacement highlighted, and you accept or reject each one (or all). The manuscript changes once every change in the passage is decided, and Undo still works. You can switch this off in Settings > Writing.
+
 ## Templates and files
 
 Open **Templates** to add the current profile's own templates; the first of each kind becomes the default.

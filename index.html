@@ -91,6 +91,8 @@
       <div class="seg seg-sm" role="group" aria-label="View"><button id="edViewText" class="toggle on">Text</button><button id="edViewCode" class="toggle">LaTeX</button></div>
       <button id="edVersions" class="ed-btn">Versions</button>
       <button id="edTemplate" class="ed-btn" title="Apply one of this profile's LaTeX templates">Template</button>
+      <button id="edRefs" class="ed-btn" title="Citation keys, .bib file and retraction checks">References</button>
+      <button id="edFact" class="ed-btn" title="Check every sentence against the library">Fact-check</button>
       <button id="edGitHub" class="ed-btn">GitHub</button>
       <button id="edClose" class="ed-btn" aria-label="Close editor" title="Close editor"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
@@ -139,6 +141,7 @@
 
   <div class="group-label">Writing</div>
   <div class="group">
+    <label class="field"><span>Track changes</span><select id="trackChanges"><option value="on">On: review rewrites sentence by sentence</option><option value="off">Off: apply rewrites directly</option></select></label>
     <label class="field"><span>Evidence rule</span><select id="evidence"><option value="on">Facts need a quoted source</option><option value="off">Off</option></select></label>
   </div>
   <p class="sheet-note">With the rule on, every fact or number must carry [S#: "quote"] from a shared source. The app checks each quote against the source text.</p>
@@ -267,6 +270,9 @@
 <script defer src="usage.js"></script>
 <script defer src="skills.js"></script>
 <script defer src="sync.js"></script>
+<script defer src="refs.js"></script>
+<script defer src="track.js"></script>
+<script defer src="factcheck.js"></script>
 <script defer src="app.js"></script>
 </body>
 </html>

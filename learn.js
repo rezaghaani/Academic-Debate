@@ -289,6 +289,9 @@ function nextJob(p) {
   const canRead = deepOn() && (cfg("anthKey") || cfg("oaiKey"));
   if (canRead) { s = pool.find((x) => !x.learn?.digested && x.access !== "abstract"); if (s) return { s, step: "digest" }; }
   if (canRead && reviewOn()) { s = pool.find((x) => x.learn?.digested && !x.learn?.reviewed && x.access !== "abstract"); if (s) return { s, step: "review" }; }
+  // free Crossref lookups: DOI, citation key, retractions (re-checked monthly)
+  s = pool.find((x) => (x.learn?.digested || x.meta?.title) && (!x.ref || Date.now() - (x.ref.checkedAt || 0) > 30 * 864e5) && !(x.learn?.refFailed >= 2));
+  if (s && navigator.onLine !== false) return { s, step: "ref" };
   if (canRead) { const e = nextSummary(p); if (e) return { e, step: "summary" }; }
   return null;
 }
@@ -316,12 +319,12 @@ async function learnLoop() {
       if (S.busy || Date.now() - S.lastTyped < 30000) { LEARN.current = "Waiting: you're writing"; renderLearn(); await sleep(4000); continue; }
       const p = S.profile, job = nextJob(p);
       if (!job) { LEARN.manualGo = false; break; }
-      LEARN.current = job.step === "summary" ? `Summarising the topic “${job.e.name}”` : `${{ index: "Indexing", embed: "Embedding", digest: "Deep-reading", review: "Second model reviewing" }[job.step]} S${job.s.n}: ${job.s.title.slice(0, 60)}`;
+      LEARN.current = job.step === "summary" ? `Summarising the topic “${job.e.name}”` : `${{ index: "Indexing", embed: "Embedding", digest: "Deep-reading", review: "Second model reviewing", ref: "Checking the reference of" }[job.step]} S${job.s.n}: ${job.s.title.slice(0, 60)}`;
       renderLearn();
       try { await runJob(p, job); }
       catch (e) {
         if (job.step === "summary") job.e.summaryFailed = (job.e.summaryFailed || 0) + 1;
-        else { job.s.learn ||= {}; job.s.learn.failed = (job.s.learn.failed || 0) + 1; job.s.learn.err = e.message; }
+        else if (job.step !== "ref") { job.s.learn ||= {}; job.s.learn.failed = (job.s.learn.failed || 0) + 1; job.s.learn.err = e.message; }
         LEARN.errors++;
         if (/401|invalid.*key|quota|credit|billing/i.test(e.message)) { LEARN.paused = true; status("Learning paused: " + e.message, true); } else await sleep(3000);
       }
@@ -348,6 +351,7 @@ async function runJob(p, job) {
     s.learn.embedded = true; s.learn.at = Date.now(); KB.dirty = true;
   } else if (step === "digest") { await digest(p, s); s.learn.digested = true; s.learn.at = Date.now(); }
   else if (step === "review") { await review(p, s); s.learn.reviewed = true; s.learn.at = Date.now(); }
+  else if (step === "ref") { try { await checkSourceRef(p, s); s.learn.at = Date.now(); } catch (e) { s.learn.refFailed = (s.learn.refFailed || 0) + 1; s.ref ||= null; throw e; } }
 }
 
 // one call to the chosen side ("claude" or "gpt"); the reading model setting applies to the reader

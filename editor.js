@@ -393,7 +393,9 @@ function setView(v) {
 function renderPaper() {
   const d = S.doc; if (!d) return;
   $("paper").innerHTML = renderBlocks(d.parsed);
+  placeChanges();
   loadFigures();
+  paintFactCheck();
   $("edUndo").disabled = !d.undo.length; $("edRedo").disabled = !d.redo.length;
 }
 
@@ -586,6 +588,20 @@ function applyAnswer(t, from, text) {
     next = d.src.slice(0, k) + latex + d.src.slice(k + t.target.src.length); mark = latex;
   } else if (/\\begin\{document\}/.test(latex)) { next = latex; }
   else { status("No passage was selected for this answer.", true); return; }
+  if (trackOn()) {
+    // show the rewrite as tracked changes to accept or reject sentence by sentence
+    let a = t.target ? t.target.src : d.src, b = t.target ? latex : next;
+    const bd = (x) => { const i = x.indexOf("\\begin{document}"); return i < 0 ? null : [x.slice(0, i), x.slice(i)]; };
+    if (!t.target) { const A = bd(a), B = bd(b); if (A && B && A[0].trim() === B[0].trim()) { a = A[1]; b = B[1]; } else { a = null; } }
+    if (a != null) {
+      const ch = proposeChange(d, a, b, from === "claude" ? "Claude" : from === "gpt" ? "ChatGPT" : from === "debate" ? "the debate" : "the kept answer");
+      if (!ch) { status("The suggestion is the same as the current text."); return; }
+      t.applied = from; saveConv(); saveDocs(); render(); renderPaper();
+      document.querySelector(`[data-change="${ch.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      status("Review the suggested changes in the paper: accept or reject each one.");
+      return;
+    }
+  }
   t.applied = from;
   setDocSource(next); saveConv(); render();
   if (mark) {
