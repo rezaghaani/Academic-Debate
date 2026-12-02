@@ -137,13 +137,19 @@
   <div class="group-label">GitHub</div>
   <div class="group">
     <label class="field"><span>Token</span><input id="ghToken" type="password" autocomplete="off" placeholder="github_pat_..."></label>
-    <label class="field"><span>Repository</span><input id="ghRepo" placeholder="username/paper"></label>
+    <label class="field"><span>Manuscript repository</span><input id="ghRepo" placeholder="username/paper"></label>
+    <label class="field"><span>Data repository</span><input id="ghDataRepo" placeholder="username/research-data (private)"></label>
     <label class="field"><span>Main branch</span><input id="ghBranch" value="master"></label>
     <label class="field"><span>Save branch</span><input id="ghSaveBranch" value="ai-workspace"></label>
     <label class="field"><span>Data branch</span><input id="ghDataBranch" value="academic-debate-data"></label>
   </div>
   <button id="btnTestGh" class="link-btn">Test connection</button>
-  <p class="sheet-note">Manuscript edits autosave to the save branch and reach your main branch (and Overleaf) only through a pull request. Profiles, sources, templates and chats are backed up to the data branch, which is never merged.</p>
+  <p class="sheet-note">Manuscript edits autosave to the save branch of the manuscript repository and reach your main branch (and Overleaf) only through a pull request. Profiles, the library, learning, templates and skills sync to the data repository, which must be private: the app refuses to sync to a public one. Leave it empty to use the manuscript repository (if that is private).</p>
+
+  <div class="group-label">Nightly learning</div>
+  <button id="btnNightly" class="btn btn-secondary check-btn">Turn on nightly learning</button>
+  <p id="nightMsg" class="sheet-note"></p>
+  <p class="sheet-note">Adds a scheduled job to your private data repository. Every night at 01:43 UTC it opens the app on GitHub's servers, learns new papers, runs the literature watch and syncs back, so the app does not need to be open. You then add your API keys there as encrypted secrets. It uses GitHub's free Actions minutes for private repositories (2,000 a month; a night usually takes a few minutes).</p>
 
   <div class="group-label">Writing</div>
   <div class="group">

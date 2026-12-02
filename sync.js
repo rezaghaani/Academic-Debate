@@ -13,11 +13,23 @@
 "use strict";
 
 const SYNC = { running: false, again: false, timer: null, branchOk: false, last: 0, msg: "" };
-const ghReady = () => !!(cfg("ghToken") && cfg("ghRepo"));
+// Profiles, the library and learning live in the data repository, which must be private.
+// It defaults to the manuscript repository when no separate one is set.
+const dataRepo = () => cfg("ghDataRepo") || cfg("ghRepo");
+const ghReady = () => !!(cfg("ghToken") && dataRepo());
+const ghd = (path, opts = {}) => gh(path, { ...opts, repo: dataRepo() });
+const PRIVATE_OK = {};
+async function assertDataPrivate() {
+  const repo = dataRepo();
+  if (PRIVATE_OK[repo]) return;
+  const info = await ghd("");
+  if (!info.private) { const e = new Error(`${repo} is public, so your library and learning would be visible to anyone. Make it private on GitHub (Settings, Danger zone, Change visibility) or choose a private data repository in Settings.`); e.public = true; throw e; }
+  PRIVATE_OK[repo] = true;
+}
 
 // ---------- GitHub plumbing ----------
 async function rawFile(path, branch, as = "text") {
-  try { const r = await gh(`/contents/${encodePath(path)}?ref=${encodeURIComponent(branch)}`, { raw: true }); return as === "buf" ? r.arrayBuffer() : r.text(); }
+  try { const r = await ghd(`/contents/${encodePath(path)}?ref=${encodeURIComponent(branch)}`, { raw: true }); return as === "buf" ? r.arrayBuffer() : r.text(); }
   catch (e) { if (/404/.test(e.message)) return null; throw e; }
 }
 // One commit for many files (git data API): blobs, then a tree, a commit, and a fast-forward.
@@ -27,17 +39,17 @@ async function commitFiles(branch, files, message, onProgress) {
     const tree = [];
     for (let i = 0; i < batch.length; i += 4) {
       await Promise.all(batch.slice(i, i + 4).map(async (f) => {
-        const blob = await gh("/git/blobs", { method: "POST", body: JSON.stringify(f.b64 != null ? { content: f.b64, encoding: "base64" } : { content: f.content, encoding: "utf-8" }) });
+        const blob = await ghd("/git/blobs", { method: "POST", body: JSON.stringify(f.b64 != null ? { content: f.b64, encoding: "base64" } : { content: f.content, encoding: "utf-8" }) });
         tree.push({ path: f.path, mode: "100644", type: "blob", sha: blob.sha });
       }));
       onProgress?.(Math.min(start + i + 4, files.length), files.length);
     }
     for (let attempt = 0; ; attempt++) {
-      const ref = await gh(`/git/ref/heads/${encodeURIComponent(branch)}`);
-      const base = await gh(`/git/commits/${ref.object.sha}`);
-      const t = await gh("/git/trees", { method: "POST", body: JSON.stringify({ base_tree: base.tree.sha, tree }) });
-      const c = await gh("/git/commits", { method: "POST", body: JSON.stringify({ message: files.length > 60 ? `${message} (${start / 60 + 1})` : message, tree: t.sha, parents: [ref.object.sha] }) });
-      try { await gh(`/git/refs/heads/${encodeURIComponent(branch)}`, { method: "PATCH", body: JSON.stringify({ sha: c.sha, force: false }) }); break; }
+      const ref = await ghd(`/git/ref/heads/${encodeURIComponent(branch)}`);
+      const base = await ghd(`/git/commits/${ref.object.sha}`);
+      const t = await ghd("/git/trees", { method: "POST", body: JSON.stringify({ base_tree: base.tree.sha, tree }) });
+      const c = await ghd("/git/commits", { method: "POST", body: JSON.stringify({ message: files.length > 60 ? `${message} (${start / 60 + 1})` : message, tree: t.sha, parents: [ref.object.sha] }) });
+      try { await ghd(`/git/refs/heads/${encodeURIComponent(branch)}`, { method: "PATCH", body: JSON.stringify({ sha: c.sha, force: false }) }); break; }
       catch (e) { if (attempt < 3 && (e.status === 422 || e.status === 409)) continue; throw e; }
     }
   }
@@ -166,7 +178,8 @@ async function syncProfile(p = S.profile, { quiet = true } = {}) {
   let changedLocal = false;
   try {
     say("Syncing with GitHub…");
-    if (!SYNC.branchOk) { await ensureBranch(br); SYNC.branchOk = true; }
+    await assertDataPrivate();
+    if (SYNC.branchOk !== dataRepo() + ":" + br) { await ensureBranch(br, dataRepo()); SYNC.branchOk = dataRepo() + ":" + br; }
     // 1. pull
     const rtxt = await rawFile(`${dir}/profile.json`, br);
     if (rtxt) {
@@ -229,7 +242,8 @@ async function syncProfile(p = S.profile, { quiet = true } = {}) {
     say(`Synced with GitHub at ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
     return changedLocal;
   } catch (e) {
-    say("Sync failed: " + e.message);
+    if (e.public) { say("Not synced: " + e.message); status("Not synced: " + e.message, true); }
+    else say("Sync failed: " + e.message);
     return false;
   } finally {
     SYNC.running = false;
@@ -285,7 +299,7 @@ async function adoptRemoteProfiles() {
   return true;
 }
 async function remoteProfiles(includeSameSlugEmpty = false) {
-  const items = await gh(`/contents/profiles?ref=${encodeURIComponent(dataBranch())}`).catch((e) => { if (e.status === 404) return []; throw e; });
+  const items = await ghd(`/contents/profiles?ref=${encodeURIComponent(dataBranch())}`).catch((e) => { if (e.status === 404) return []; throw e; });
   const out = [];
   for (const d of items.filter((i) => i.type === "dir")) {
     const local = S.profiles.find((p) => p.slug === d.name);

@@ -12,7 +12,7 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const SETTING_IDS = ["anthKey", "claudeModel", "claudeEffort", "oaiKey", "gptModel", "gptEffort", "imgModel",
-  "ghToken", "ghRepo", "ghBranch", "ghSaveBranch", "rounds", "judge", "evidence", "ghDataBranch", "learnMode", "learnDeep", "learnModel", "learnReview", "costCap", "trackChanges", "oaKey"];
+  "ghToken", "ghRepo", "ghDataRepo", "ghBranch", "ghSaveBranch", "rounds", "judge", "evidence", "ghDataBranch", "learnMode", "learnDeep", "learnModel", "learnReview", "costCap", "trackChanges", "oaKey"];
 
 // Set by the nightly GitHub job (nightly/run.mjs), which drives the app with no one at the screen.
 const HEADLESS = (() => { try { return localStorage.getItem("dr.headless") === "1"; } catch { return false; } })();
@@ -241,9 +241,11 @@ function fillSelect(id, ids, current) {
 }
 
 // ---------------- GitHub ----------------
+// opts.repo: another repository (the private data repository); default is the manuscript repository
 async function gh(path, opts = {}) {
-  if (!cfg("ghToken") || !cfg("ghRepo")) throw new Error("Add your GitHub token and repository in Settings.");
-  const r = await fetch(`https://api.github.com/repos/${cfg("ghRepo")}${path}`, {
+  const repo = opts.repo || cfg("ghRepo");
+  if (!cfg("ghToken") || !repo) throw new Error("Add your GitHub token and repository in Settings.");
+  const r = await fetch(`https://api.github.com/repos/${repo}${path}`, {
     ...opts, headers: { authorization: "Bearer " + cfg("ghToken"), accept: opts.raw ? "application/vnd.github.raw" : "application/vnd.github+json", ...(opts.headers || {}) },
   });
   if (opts.raw) { if (!r.ok) throw new Error("GitHub: " + r.status + " for " + path); return r; }
@@ -252,15 +254,26 @@ async function gh(path, opts = {}) {
   return d;
 }
 const b64utf8 = (s) => { const b = new TextEncoder().encode(s); let x = ""; for (let i = 0; i < b.length; i += 0x8000) x += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(x); };
-async function ensureBranch(branch) {
-  try { await gh(`/git/ref/heads/${encodeURIComponent(branch)}`); return; } catch (e) { if (e.status !== 404) throw e; }
-  const base = await gh(`/git/ref/heads/${encodeURIComponent(cfg("ghBranch") || "master")}`);
-  await gh("/git/refs", { method: "POST", body: JSON.stringify({ ref: "refs/heads/" + branch, sha: base.object.sha }) });
+async function ensureBranch(branch, repo) {
+  const o = repo ? { repo } : {};
+  try { await gh(`/git/ref/heads/${encodeURIComponent(branch)}`, o); return; } catch (e) { if (e.status !== 404 && e.status !== 409) throw e; }
+  let baseName = cfg("ghBranch") || "master";
+  if (repo && repo !== cfg("ghRepo")) baseName = (await gh("", o)).default_branch || "main";
+  let base;
+  try { base = await gh(`/git/ref/heads/${encodeURIComponent(baseName)}`, o); }
+  catch (e) {
+    if (!repo || (e.status !== 404 && e.status !== 409)) throw e;
+    // a brand-new empty repository: give it a first commit so branches can start from it
+    await gh(`/contents/README.md`, { ...o, method: "PUT", body: JSON.stringify({ message: "Start the data repository (Academic Debate)", content: b64utf8("# Research data\n\nPrivate data for Academic Debate: profiles, library and learning. Keep this repository private.\n") }) });
+    base = await gh(`/git/ref/heads/${encodeURIComponent((await gh("", o)).default_branch || "main")}`, o);
+  }
+  await gh("/git/refs", { ...o, method: "POST", body: JSON.stringify({ ref: "refs/heads/" + branch, sha: base.object.sha }) });
 }
-async function putFile(path, content, branch, message) {
+async function putFile(path, content, branch, message, repo) {
+  const o = repo ? { repo } : {};
   let sha;
-  try { sha = (await gh(`/contents/${encodePath(path)}?ref=${encodeURIComponent(branch)}`)).sha; } catch (e) { if (e.status !== 404) throw e; }
-  return gh(`/contents/${encodePath(path)}`, { method: "PUT", body: JSON.stringify({ message, content: b64utf8(content), branch, sha }) });
+  try { sha = (await gh(`/contents/${encodePath(path)}?ref=${encodeURIComponent(branch)}`, o)).sha; } catch (e) { if (e.status !== 404) throw e; }
+  return gh(`/contents/${encodePath(path)}`, { ...o, method: "PUT", body: JSON.stringify({ message, content: b64utf8(content), branch, sha }) });
 }
 const encodePath = (p) => p.split("/").map(encodeURIComponent).join("/");
 async function readRepoFile(path) {

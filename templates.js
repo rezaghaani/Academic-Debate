@@ -78,11 +78,11 @@ function addTpl(t) {
   if (!S.profile.defaults[t.kind]) S.profile.defaults[t.kind] = t.id;
   saveProfiles(); renderTemplates();
   status(`${KIND_NAME[t.kind]} template "${t.name}" added to ${S.profile.name}.`);
-  if (cfg("ghToken") && cfg("ghRepo")) syncTemplateToGitHub(t, S.profile).catch(() => {});
+  if (ghReady()) syncTemplateToGitHub(t, S.profile).catch(() => {});
 }
 async function syncTemplateToGitHub(t, p) {
-  const br = dataBranch(); await ensureBranch(br);
-  for (const f of t.files) if (!f.gh) { await putFileB64(`profiles/${p.slug}/templates/${t.kind}/${t.id}/${f.name}`, bufToB64(f.data), br, `${p.name}: template ${f.name}`); f.gh = true; }
+  const br = dataBranch(); await assertDataPrivate(); await ensureBranch(br, dataRepo());
+  for (const f of t.files) if (!f.gh) { await putFileB64(`profiles/${p.slug}/templates/${t.kind}/${t.id}/${f.name}`, bufToB64(f.data), br, `${p.name}: template ${f.name}`, dataRepo()); f.gh = true; }
   saveProfiles();
 }
 
@@ -504,8 +504,8 @@ async function buildFromAnswer(t, text) {
     const warn = r.problems ? ` ${r.problems} claim${r.problems > 1 ? "s" : ""} could not be matched to a source quote; they are marked in the ${t.create.kind === "pptx" ? (r.notes ? "speaker notes" : "Evidence slides") : "Evidence table"}.` : "";
     status(`Downloaded ${fname}.${warn}`, !!r.problems);
     t.built = fname; saveConv();
-    if (cfg("ghToken") && cfg("ghRepo")) {
-      const br = dataBranch(); ensureBranch(br).then(async () => putFileB64(`profiles/${S.profile.slug}/outputs/${fname}`, bufToB64(await r.blob.arrayBuffer()), br, `${S.profile.name}: ${fname}`)).catch(() => {});
+    if (ghReady()) {
+      const br = dataBranch(); assertDataPrivate().then(() => ensureBranch(br, dataRepo())).then(async () => putFileB64(`profiles/${S.profile.slug}/outputs/${fname}`, bufToB64(await r.blob.arrayBuffer()), br, `${S.profile.name}: ${fname}`, dataRepo())).catch(() => {});
     }
   } catch (e) { status("Could not build the file: " + e.message, true); }
 }

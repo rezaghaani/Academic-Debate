@@ -2,14 +2,14 @@
 // downloads every profile from the data branch, learns what is new, runs the
 // literature watch when it is due, and syncs the results back.
 //
-// Secrets (repository Settings, Secrets and variables, Actions):
-//   ANTHROPIC_API_KEY, OPENAI_API_KEY   at least one
-//   DATA_TOKEN                         a GitHub token that can write to the data repository
-//   DATA_REPO                          owner/name of the repository the app syncs to
+// It runs from a workflow in the user's private data repository, which the app adds with
+// Settings > Turn on nightly learning. Environment:
+//   ANTHROPIC_API_KEY, OPENAI_API_KEY   at least one (repository secrets)
+//   DATA_TOKEN                         the workflow's GITHUB_TOKEN (can write to that repository)
+//   DATA_REPO, DATA_BRANCH             the data repository and branch
 //   OPENALEX_KEY                       optional
 // Model choices come from config.json on the data branch, which the app writes when it syncs.
-//
-// The log of a public repository is public, so this prints only counts, never titles or text.
+// The app refuses to sync to a public repository. The log prints only counts, never titles or text.
 
 import http from "node:http";
 import fs from "node:fs";
@@ -90,7 +90,7 @@ async function main() {
   if (env.NIGHTLY_TEST_HOOK) await (await import(path.resolve(env.NIGHTLY_TEST_HOOK))).default(ctx);
   const settings = {
     anthKey: env.ANTHROPIC_API_KEY || "", oaiKey: env.OPENAI_API_KEY || "", oaKey: env.OPENALEX_KEY || "",
-    ghToken: env.DATA_TOKEN, ghRepo: env.DATA_REPO, ghDataBranch: DATA_BRANCH, ghBranch: "master", ghSaveBranch: "ai-workspace",
+    ghToken: env.DATA_TOKEN, ghRepo: env.DATA_REPO, ghDataRepo: env.DATA_REPO, ghDataBranch: DATA_BRANCH, ghBranch: "master", ghSaveBranch: "ai-workspace",
     learnMode: "manual", learnDeep: "on", learnReview: "on", trackChanges: "on", evidence: "on",
   };
   await ctx.addInitScript((s) => { if (!localStorage.getItem("dr.headless")) { localStorage.setItem("dr.headless", "1"); localStorage.setItem("dr.settings", JSON.stringify(s)); } }, settings);

@@ -5,8 +5,9 @@ const CHECKS = [
   { id: "claude", name: "Claude", run: checkClaude },
   { id: "gpt", name: "ChatGPT", run: checkGpt },
   { id: "emb", name: "Search index (embeddings)", run: checkEmbeddings },
-  { id: "gh", name: "GitHub repository", run: checkGitHub },
-  { id: "data", name: "Sync to every device", run: checkDataBranch },
+  { id: "gh", name: "Manuscript repository", run: checkGitHub },
+  { id: "data", name: "Private data repository", run: checkDataBranch },
+  { id: "night", name: "Nightly learning", run: checkNightly },
   { id: "cr", name: "Crossref (references, retractions)", run: checkCrossref },
   { id: "oa", name: "OpenAlex (literature watch)", run: checkOpenAlex },
 ];
@@ -57,7 +58,8 @@ async function checkEmbeddings() {
 }
 
 async function checkGitHub() {
-  if (!cfg("ghToken") || !cfg("ghRepo")) return SKIP("No GitHub token or repository. Manuscripts, sync between devices and skills from GitHub are off.");
+  if (!cfg("ghToken")) return SKIP("No GitHub token. Manuscripts, sync between devices and skills from GitHub are off.");
+  if (!cfg("ghRepo")) return SKIP("No manuscript repository. Manuscripts are not saved to GitHub.");
   if (!/^[\w.-]+\/[\w.-]+$/.test(cfg("ghRepo"))) return BAD(`"${cfg("ghRepo")}" is not in the form owner/name.`, "Write the repository as username/paper, without https://github.com/.");
   let repo;
   try { repo = await gh(""); }
@@ -69,22 +71,124 @@ async function checkGitHub() {
   const main = cfg("ghBranch") || "master";
   try { await gh(`/git/ref/heads/${encodeURIComponent(main)}`); }
   catch { return BAD(`The main branch "${main}" does not exist.`, `This repository's default branch is "${repo.default_branch}". Put that in Main branch.`); }
-  return OK(`Connected to ${repo.full_name}.`);
+  return OK(`Connected to ${repo.full_name}.` + (repo.private ? "" : " It is public, so anyone can read the manuscripts in it."));
 }
 
 async function checkDataBranch() {
-  if (!ghReady()) return SKIP("Needs GitHub.");
-  const br = cfg("ghDataBranch") || "academic-debate-data";
+  if (!cfg("ghToken") || !dataRepo()) return SKIP("Needs a GitHub token and a data repository.");
+  const repo = dataRepo(), br = dataBranch();
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return BAD(`"${repo}" is not in the form owner/name.`, "");
+  let info;
+  try { info = await ghd(""); }
+  catch (e) { return BAD(e.status === 404 ? `${repo} was not found with this token.` : e.message, e.status === 404 ? "Create it on GitHub (New repository, Private), and add it to the token's Repository access." : ""); }
+  if (!info.private) return BAD(`${repo} is public. Syncing is blocked so your library and learning stay private.`, "On GitHub open the repository, Settings, Danger zone, Change visibility to Private. Or create a private repository and enter it as Data repository.");
   try {
-    await ensureBranch(br);
+    await ensureBranch(br, repo);
     await commitFiles(br, [{ path: "check.txt", content: "Last setup check: " + new Date().toISOString() + "\n" }], "Setup check (Academic Debate)");
-    return OK(`Can write to ${br}. Profiles, the library and skills sync through it.`);
+    return OK(`${repo} is private and writable. Profiles, the library and skills sync through it.`);
   } catch (e) {
-    if (e.status === 403 || /not accessible|permission|403/i.test(e.message)) return BAD("The token can read but not write.", "Edit the token on GitHub and set Contents to Read and write (and Pull requests to Read and write for manuscripts).");
+    if (e.status === 403 || /not accessible|permission|403/i.test(e.message)) return BAD("The token can read but not write this repository.", "Edit the token on GitHub: add this repository and set Contents to Read and write.");
     return BAD(e.message, "");
   }
 }
 
+const WORKFLOW_PATH = ".github/workflows/nightly-learning.yml";
+async function checkNightly() {
+  if (!cfg("ghToken") || !dataRepo()) return SKIP("Needs the private data repository.");
+  let info; try { info = await ghd(""); } catch { return SKIP("Needs the private data repository."); }
+  try { await ghd(`/contents/${WORKFLOW_PATH}?ref=${encodeURIComponent(info.default_branch)}`); }
+  catch (e) { if (e.status === 404) return SKIP("Off. Turn it on with the button under Nightly learning."); return BAD(e.message, ""); }
+  let last = "";
+  try {
+    const r = await ghd(`/actions/workflows/nightly-learning.yml/runs?per_page=1`);
+    const run = r.workflow_runs?.[0];
+    if (run) {
+      const when = new Date(run.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+      if (run.conclusion === "failure") return BAD(`The last run (${when}) failed.`, `Open github.com/${dataRepo()}/actions to see why. Usually a missing secret: add ANTHROPIC_API_KEY and OPENAI_API_KEY under Settings, Secrets and variables, Actions.`);
+      last = ` Last run: ${when}, ${run.conclusion || run.status}.`;
+    } else last = " It has not run yet.";
+  } catch {}
+  return OK("On, every night at 01:43 UTC." + last);
+}
+
+function appRepo() {
+  const h = location.hostname.match(/^([\w-]+)\.github\.io$/), seg = location.pathname.split("/").filter(Boolean)[0];
+  return h && seg ? `${h[1]}/${seg}` : "rezaghaani/Academic-Debate";
+}
+function nightlyYaml() {
+  return `# Academic Debate: learns new papers every night while the app is closed, then syncs back.
+# Added by the app. Needs repository secrets ANTHROPIC_API_KEY and/or OPENAI_API_KEY (optional: OPENALEX_KEY).
+name: Nightly learning
+
+on:
+  schedule:
+    - cron: "43 1 * * *"   # 01:43 UTC every night
+  workflow_dispatch:
+    inputs:
+      max_calls:
+        description: "Most model calls in this run"
+        default: "120"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly-learning
+  cancel-in-progress: false
+
+jobs:
+  learn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Get the app
+        uses: actions/checkout@v4
+        with:
+          repository: ${appRepo()}
+          ref: main
+          path: app
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install a headless browser
+        working-directory: app
+        run: |
+          npm install --no-save --no-package-lock playwright@1.48.2
+          npx playwright install --with-deps chromium
+      - name: Learn and sync
+        working-directory: app
+        run: node nightly/run.mjs
+        env:
+          ANTHROPIC_API_KEY: \${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}
+          OPENALEX_KEY: \${{ secrets.OPENALEX_KEY }}
+          DATA_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          DATA_REPO: \${{ github.repository }}
+          DATA_BRANCH: ${dataBranch()}
+          MAX_CALLS: \${{ inputs.max_calls || '120' }}
+          TIME_LIMIT_MIN: "120"
+`;
+}
+async function turnOnNightly() {
+  readSettings();
+  const msg = $("nightMsg"), repo = dataRepo();
+  if (!cfg("ghToken") || !repo) { msg.textContent = "Add your GitHub token and a private data repository first."; return; }
+  msg.textContent = "Setting up…";
+  try {
+    await assertDataPrivate();
+    const info = await ghd("");
+    if (repo === cfg("ghRepo") && !confirm(`This adds the file ${WORKFLOW_PATH} to the ${info.default_branch} branch of ${repo}, which Overleaf will show in your project. A separate private data repository avoids that. Continue?`)) { msg.textContent = ""; return; }
+    await putFile(WORKFLOW_PATH, nightlyYaml(), info.default_branch, "Nightly learning (Academic Debate)", repo);
+    msg.innerHTML = `Done. One step left: open <a href="https://github.com/${esc(repo)}/settings/secrets/actions" target="_blank" rel="noopener">${esc(repo)}, Secrets</a> and add <b>ANTHROPIC_API_KEY</b> and <b>OPENAI_API_KEY</b> (New repository secret). To run it straight away: <a href="https://github.com/${esc(repo)}/actions/workflows/nightly-learning.yml" target="_blank" rel="noopener">Actions, Nightly learning</a>, Run workflow.`;
+  } catch (e) {
+    if (e.public) { msg.textContent = e.message; return; }
+    const url = URL.createObjectURL(new Blob([nightlyYaml()], { type: "text/yaml" }));
+    msg.innerHTML = (/workflow|not accessible|403|404/i.test(e.message)
+      ? `GitHub refused to add the job file. Your token needs <b>Workflows</b> set to Read and write (edit the token on GitHub, then try again). `
+      : esc(e.message) + ". ")
+      + `Or add it yourself: <a href="${url}" download="nightly-learning.yml">download the file</a> and put it in ${esc(repo)} as ${WORKFLOW_PATH}.`;
+  }
+}
 async function checkCrossref() {
   try {
     const r = await fetch("https://api.crossref.org/works?rows=1&select=DOI&mailto=academic-debate@example.org");
@@ -128,4 +232,4 @@ async function runSetupCheck() {
   btn.disabled = false;
 }
 
-function initSetup() { $("btnCheck").onclick = runSetupCheck; }
+function initSetup() { $("btnCheck").onclick = runSetupCheck; $("btnNightly").onclick = turnOnNightly; }

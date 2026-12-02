@@ -109,10 +109,11 @@ function renderProfiles() {
 const dataBranch = () => cfg("ghDataBranch") || "academic-debate-data";
 const textHash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33) ^ s.charCodeAt(i); return (h >>> 0).toString(36) + ":" + s.length; };
 const bufToB64 = (buf) => { const b = new Uint8Array(buf); let x = ""; for (let i = 0; i < b.length; i += 0x8000) x += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(x); };
-async function putFileB64(path, b64, branch, message) {
+async function putFileB64(path, b64, branch, message, repo) {
+  const o = repo ? { repo } : {};
   let sha;
-  try { sha = (await gh(`/contents/${encodePath(path)}?ref=${encodeURIComponent(branch)}`)).sha; } catch (e) { if (e.status !== 404) throw e; }
-  return gh(`/contents/${encodePath(path)}`, { method: "PUT", body: JSON.stringify({ message, content: b64, branch, sha }) });
+  try { sha = (await gh(`/contents/${encodePath(path)}?ref=${encodeURIComponent(branch)}`, o)).sha; } catch (e) { if (e.status !== 404) throw e; }
+  return gh(`/contents/${encodePath(path)}`, { ...o, method: "PUT", body: JSON.stringify({ message, content: b64, branch, sha }) });
 }
 const slimSide = (r) => r && (r.image || r.fig || r.svg) ? { ...r, image: r.image ? "(image not saved)" : undefined, fig: undefined, svg: undefined } : r;
 const slimConvForGit = (c) => ({ ...c, sources: undefined, turns: (c?.turns || []).map((t) => ({ ...t, images: [], claude: slimSide(t.claude), gpt: slimSide(t.gpt), figure: t.figure ? { ...t.figure, csv: t.figure.csv.slice(0, 200000) } : undefined })) });
@@ -121,12 +122,13 @@ async function backupProfile(p = S.profile) {
   const br = dataBranch(), dir = `profiles/${p.slug}`;
   const msg = (m) => { $("profMsg").textContent = m; };
   msg("Connecting to GitHub…");
-  await ensureBranch(br);
+  await assertDataPrivate();
+  await ensureBranch(br, dataRepo());
   let n = 0;
   for (const s of p.sources) {
     if (!s.text || s.ghHash === textHash(s.text)) continue;
     msg(`Saving source S${s.n}…`);
-    await putFile(`${dir}/sources/S${s.n}.txt`, s.text, br, `${p.name}: source S${s.n}`); s.ghHash = textHash(s.text); n++;
+    await putFile(`${dir}/sources/S${s.n}.txt`, s.text, br, `${p.name}: source S${s.n}`, dataRepo()); s.ghHash = textHash(s.text); n++;
   }
   for (const t of p.templates) for (const f of t.files) {
     if (f.gh) continue;
@@ -155,7 +157,7 @@ async function restoreList() {
   const box = $("profRestore");
   box.innerHTML = `<div class="li"><div class="li-meta">Looking in GitHub…</div></div>`;
   try {
-    const items = await gh(`/contents/profiles?ref=${encodeURIComponent(dataBranch())}`);
+    const items = await gh(`/contents/profiles?ref=${encodeURIComponent(dataBranch())}`, { repo: dataRepo() });
     const dirs = items.filter((i) => i.type === "dir");
     box.innerHTML = dirs.map((d) => `<div class="li"><div class="li-main"><div class="li-title">${esc(d.name)}</div></div><div class="li-btns"><button data-restore="${escA(d.name)}">Restore</button></div></div>`).join("")
       || `<div class="li"><div class="li-meta">No profiles backed up yet.</div></div>`;
