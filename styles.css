@@ -498,3 +498,20 @@ label.btn{cursor:pointer}
 .fc-k{font:600 12px var(--font);padding:4px 10px;border-radius:var(--r-pill)}
 .fc-k.fc-ok{background:rgba(52,199,89,0.16);color:#1f8a3b}.fc-k.fc-part{background:rgba(255,159,10,0.18);color:#b25000}
 .fc-k.fc-none{background:var(--fill-2);color:var(--text-2)}.fc-k.fc-bad{background:rgba(255,59,48,0.14);color:var(--danger)}
+
+/* ================= stage 3: tables, inbox ================= */
+.lib-tabs{flex-wrap:wrap}
+.xt td{min-width:90px}
+.xt td.agree{background:rgba(52,199,89,0.07)}
+.xt td.disagree{background:rgba(255,159,10,0.12)}
+.xt td.disagree>div{display:flex;align-items:baseline;gap:5px}
+.xt td.pend{color:var(--text-4)}
+.who{display:inline-block;width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.who.c{background:var(--claude)}.who.g{background:var(--gpt)}
+.cellv{cursor:pointer;border-radius:4px;padding:0 2px}
+.cellv.ev-notfound{text-decoration:underline wavy rgba(255,59,48,0.7)}
+.cellv.ev-partial{text-decoration:underline dotted #b25000}
+.cellv:hover{background:var(--fill)}
+details.abs{margin-top:4px;font-size:13px;color:var(--text-2)}
+details.abs summary{cursor:pointer;color:var(--accent-link);font-size:12.5px}
+details.abs p{margin-top:4px;line-height:1.5}

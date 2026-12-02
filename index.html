@@ -151,6 +151,7 @@
     <label class="field"><span>When to learn</span><select id="learnMode"><option value="auto">In the background (pauses while I write)</option><option value="night">Overnight, 22:00 to 07:00</option><option value="manual">Only when I press Start</option></select></label>
     <label class="field"><span>Deep reading</span><select id="learnDeep"><option value="on">On: summary and checked findings</option><option value="off">Off: search only</option></select></label>
     <label class="field"><span>Reading model</span><select id="learnModel"><option value="">Same as the Claude model</option></select></label>
+    <label class="field"><span>OpenAlex key</span><input id="oaKey" type="password" autocomplete="off" placeholder="optional, for the literature watch"></label>
     <label class="field"><span>Second-model review</span><select id="learnReview"><option value="on">On: the other model checks every claim</option><option value="off">Off</option></select></label>
   </div>
   <p class="sheet-note">Learning runs only while the app is open (it can be in the background). Deep reading costs one model call per document, and the review a second one; a smaller reading model is cheaper and usually good enough. Every quote is checked against the document, and with review on the other model checks that each claim reads its quote correctly. Topic summaries are refreshed in the background as claims accumulate.</p>
@@ -236,13 +237,15 @@
   </div>
   <div class="inline-add"><input id="srcUrl" placeholder="Or paste a link"><button id="btnAddUrl" class="btn btn-secondary">Add</button></div>
   <div class="lib-bar">
-    <div class="seg seg-sm lib-tabs" role="tablist"><button data-tab="sources" class="toggle on">Documents</button><button data-tab="findings" class="toggle">Claims</button><button data-tab="topics" class="toggle">Topics</button></div>
+    <div class="seg seg-sm lib-tabs" role="tablist"><button data-tab="sources" class="toggle on">Documents</button><button data-tab="findings" class="toggle">Claims</button><button data-tab="topics" class="toggle">Topics</button><button data-tab="tables" class="toggle">Tables</button><button data-tab="inbox" class="toggle">Inbox</button></div>
     <input id="libSearch" class="lib-search" placeholder="Search">
     <select id="findFilter" class="pill-select hidden" style="height:32px;max-width:130px"><option value="">All claims</option><option value="agreed">Agreed by both</option><option value="disputed">Disputed</option><option value="single">One model</option></select>
   </div>
   <div id="srcList" class="group list"></div>
   <div id="findList" class="group list hidden"></div>
   <div id="topicList" class="group list hidden"></div>
+  <div id="tableList" class="group list hidden"></div>
+  <div id="inboxList" class="group list hidden"></div>
   <p class="sheet-note">"No full access" means only an abstract or login page could be read: open it with your university login, download the PDF and use Attach PDF.</p>
   <input id="srcAttachOne" type="file" accept=".pdf,.txt,.md,.tex,.docx" hidden>
 </aside>
@@ -273,6 +276,9 @@
 <script defer src="refs.js"></script>
 <script defer src="track.js"></script>
 <script defer src="factcheck.js"></script>
+<script defer src="watch.js"></script>
+<script defer src="tables.js"></script>
+<script defer src="gaps.js"></script>
 <script defer src="app.js"></script>
 </body>
 </html>

@@ -50,6 +50,14 @@ When you ask or write, both models receive the same material: the relevant topic
 
 **Track changes.** Rewrites from the chat no longer replace text directly: the passage shows each changed sentence struck through with its replacement highlighted, and you accept or reject each one (or all). The manuscript changes once every change in the passage is decided, and Undo still works. You can switch this off in Settings > Writing.
 
+## Literature watch, extraction tables and research gaps
+
+**Inbox.** Each profile watches for new papers on its main topics (or your own search terms) through OpenAlex, with Crossref as a fallback, once a week while the app is open. New papers appear in the Library's **Inbox** with the reason they were picked (matching topics, the most similar paper you have). **Add to library** reads the open-access PDF where there is one, or the abstract, flagged so you can download the full text through your university. OpenAlex works without a key; an optional free key (Settings > Learning) raises its daily allowance.
+
+**Tables.** In the Library's **Tables** tab, create an extraction table by naming its columns (for example particle size, pH, removal %). Claude, ChatGPT or both fill one row per document in the background, each value with a word-for-word quote that is checked against the document; where both models fill a cell, agreements are tinted green and disagreements show both answers. Click any value for its quote; download as CSV for Excel, R or Python.
+
+**Research gaps.** In the **Topics** tab, **Find research gaps** lists conflicts between studies, topics resting on one or two papers, materials and conditions never studied together, and conditions only tested within a narrow range, all computed from your knowledge graph without any model. **Explain and rank** asks one model to pick the strongest five, cite the evidence and suggest a study design.
+
 ## Templates and files
 
 Open **Templates** to add the current profile's own templates; the first of each kind becomes the default.

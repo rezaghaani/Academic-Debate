@@ -12,7 +12,7 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const SETTING_IDS = ["anthKey", "claudeModel", "claudeEffort", "oaiKey", "gptModel", "gptEffort", "imgModel",
-  "ghToken", "ghRepo", "ghBranch", "ghSaveBranch", "rounds", "judge", "evidence", "ghDataBranch", "learnMode", "learnDeep", "learnModel", "learnReview", "costCap", "trackChanges"];
+  "ghToken", "ghRepo", "ghBranch", "ghSaveBranch", "rounds", "judge", "evidence", "ghDataBranch", "learnMode", "learnDeep", "learnModel", "learnReview", "costCap", "trackChanges", "oaKey"];
 
 const S = {
   settings: store.get("dr.settings", {}),
@@ -876,6 +876,8 @@ function init() {
   initSkills();
   initTrack();
   initFactCheck();
+  initWatch();
+  initTables();
   if (ghReady()) setTimeout(async () => { if (!(await adoptRemoteProfiles())) syncProfile(S.profile); }, 1500);
   initEditor();
   const ro = new ResizeObserver(() => document.documentElement.style.setProperty("--composer-h", document.querySelector(".composer").offsetHeight + "px"));

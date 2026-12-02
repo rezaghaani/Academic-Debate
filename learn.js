@@ -292,6 +292,7 @@ function nextJob(p) {
   // free Crossref lookups: DOI, citation key, retractions (re-checked monthly)
   s = pool.find((x) => (x.learn?.digested || x.meta?.title) && (!x.ref || Date.now() - (x.ref.checkedAt || 0) > 30 * 864e5) && !(x.learn?.refFailed >= 2));
   if (s && navigator.onLine !== false) return { s, step: "ref" };
+  if (canRead) { const tj = tableJobs(p); if (tj) return { ...tj, step: "table" }; }
   if (canRead) { const e = nextSummary(p); if (e) return { e, step: "summary" }; }
   return null;
 }
@@ -319,16 +320,16 @@ async function learnLoop() {
       if (S.busy || Date.now() - S.lastTyped < 30000) { LEARN.current = "Waiting: you're writing"; renderLearn(); await sleep(4000); continue; }
       const p = S.profile, job = nextJob(p);
       if (!job) { LEARN.manualGo = false; break; }
-      LEARN.current = job.step === "summary" ? `Summarising the topic “${job.e.name}”` : `${{ index: "Indexing", embed: "Embedding", digest: "Deep-reading", review: "Second model reviewing", ref: "Checking the reference of" }[job.step]} S${job.s.n}: ${job.s.title.slice(0, 60)}`;
+      LEARN.current = job.step === "summary" ? `Summarising the topic “${job.e.name}”` : `${{ index: "Indexing", embed: "Embedding", digest: "Deep-reading", review: "Second model reviewing", ref: "Checking the reference of", table: `Filling table “${job.t?.name}” (${sideName(job.side)}) for` }[job.step]} S${job.s.n}: ${job.s.title.slice(0, 60)}`;
       renderLearn();
       try { await runJob(p, job); }
       catch (e) {
         if (job.step === "summary") job.e.summaryFailed = (job.e.summaryFailed || 0) + 1;
-        else if (job.step !== "ref") { job.s.learn ||= {}; job.s.learn.failed = (job.s.learn.failed || 0) + 1; job.s.learn.err = e.message; }
+        else if (!["ref", "table"].includes(job.step)) { job.s.learn ||= {}; job.s.learn.failed = (job.s.learn.failed || 0) + 1; job.s.learn.err = e.message; }
         LEARN.errors++;
         if (/401|invalid.*key|quota|credit|billing/i.test(e.message)) { LEARN.paused = true; status("Learning paused: " + e.message, true); } else await sleep(3000);
       }
-      saveProfiles(); renderLearn(); renderFindings(); renderTopics();
+      saveProfiles(); renderLearn(); renderFindings(); renderTopics(); renderTables();
       if (S.profile !== p) break;
     }
   } finally { LEARN.running = false; LEARN.current = ""; renderLearn(); renderSources(); if (typeof scheduleSync === "function") scheduleSync(20000); }
@@ -337,6 +338,7 @@ async function learnLoop() {
 async function runJob(p, job) {
   const { s, step } = job;
   if (step === "summary") return summarise(p, job.e);
+  if (step === "table") return fillRow(job);
   s.learn ||= {};
   if (step === "index") {
     const chunks = chunkText(s.text);
@@ -486,12 +488,13 @@ function renderTopics() {
   const p = S.profile, q = ($("libSearch")?.value || "").toLowerCase();
   const list = (p.entities || []).map((e) => ({ e, cl: claimsOf(p, e) })).filter((x) => x.cl.length && (!q || x.e.keys.some((k) => k.includes(q)) || x.e.name.toLowerCase().includes(q)))
     .sort((a, b) => b.cl.length - a.cl.length);
-  box.innerHTML = list.slice(0, 200).map(({ e, cl }) => {
+  box.innerHTML = `<div class="li"><div class="li-main"><div class="li-meta">Topics link claims across papers. The gap finder looks for conflicts, thin evidence, untested combinations and narrow ranges.</div></div><div class="li-btns"><button id="gapBtn">Find research gaps</button></div></div>` + list.slice(0, 200).map(({ e, cl }) => {
     const papers = new Set(cl.map((f) => f.n)).size, conf = conflictsOf(p, e).length;
     return `<div class="li topic" data-topic="${e.id}"><div class="li-main"><div class="li-title">${esc(e.name)} <span class="acc acc-full">${esc(e.type)}</span>${conf ? ` <span class="acc acc-part">${conf} possible conflict${conf > 1 ? "s" : ""}</span>` : ""}</div>
       <div class="li-meta">${cl.length} claim${cl.length === 1 ? "" : "s"} from ${papers} document${papers === 1 ? "" : "s"}${e.aliases.length ? " · also: " + esc(e.aliases.slice(0, 4).join(", ")) : ""}</div>
       ${e.summary ? `<div class="li-sub topic-sum">${esc(splitMarks(e.summary).clean.slice(0, 220))}…</div>` : ""}</div></div>`;
-  }).join("") || `<div class="li"><div class="li-meta">${q ? "No topics match." : "Topics appear as documents are deep-read: materials, methods, conditions and outcomes, each linked to its claims."}</div></div>`;
+  }).join("") + (list.length ? "" : `<div class="li"><div class="li-meta">${q ? "No topics match." : "Topics appear as documents are deep-read: materials, methods, conditions and outcomes, each linked to its claims."}</div></div>`);
+  $("gapBtn").onclick = showGaps;
 }
 function showTopic(id) {
   const p = S.profile, e = (p.entities || []).find((x) => x.id === id); if (!e) return;
@@ -517,6 +520,10 @@ function showTopic(id) {
   };
 }
 
+function renderLibTabs() {
+  const n = (watchOf(S.profile).inbox || []).filter((x) => x.status === "new").length;
+  const b = document.querySelector('.lib-tabs [data-tab="inbox"]'); if (b) b.textContent = n ? `Inbox ${n}` : "Inbox";
+}
 function migrateKnowledge(p) {
   p.entities ||= [];
   for (const f of p.findings || []) { if (!f.check && f.status) { f.check = f.status; delete f.status; } f.review ||= "single"; f.about ||= []; }
@@ -542,12 +549,12 @@ function initLearning() {
     if (items.length) { for (const it of items) await walk(it); } else files.push(...e.dataTransfer.files);
     addLibraryFiles(files);
   });
-  const tabs = { sources: "srcList", findings: "findList", topics: "topicList" };
+  const tabs = { sources: "srcList", findings: "findList", topics: "topicList", tables: "tableList", inbox: "inboxList" };
   document.querySelectorAll(".lib-tabs button").forEach((b) => (b.onclick = () => {
     document.querySelectorAll(".lib-tabs button").forEach((x) => x.classList.toggle("on", x === b));
     for (const [k, id] of Object.entries(tabs)) $(id).classList.toggle("hidden", b.dataset.tab !== k);
     $("findFilter").classList.toggle("hidden", b.dataset.tab !== "findings");
-    renderFindings(); renderTopics();
+    renderFindings(); renderTopics(); renderTables(); renderInbox();
   }));
   $("libSearch").addEventListener("input", () => { renderSources(); renderFindings(); renderTopics(); });
   $("findFilter").addEventListener("change", renderFindings);
@@ -556,6 +563,7 @@ function initLearning() {
     const id = e.target.dataset.fdel; if (id) { S.profile.findings = S.profile.findings.filter((f) => f.id !== id); tomb(S.profile, id); pruneEntities(S.profile); saveProfiles(); renderFindings(); renderLearn(); }
   });
   $("topicList").addEventListener("click", (e) => { const t = e.target.closest("[data-topic]"); if (t) showTopic(t.dataset.topic); });
+  renderLibTabs();
   try { navigator.storage?.persist?.(); } catch {}
   setInterval(() => { if (!LEARN.running && learnMode() !== "manual" && nextJob(S.profile) && allowedNow()) learnLoop(); }, 60000);
   renderLearn();

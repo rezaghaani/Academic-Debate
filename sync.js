@@ -122,6 +122,20 @@ function mergeRemote(p, R) {
   p.templates = p.templates.filter(alive);
   for (const [k, v] of Object.entries(R.defaults || {})) if (!p.defaults[k] && v) p.defaults[k] = v;
 
+  for (const rt of R.tables || []) {
+    if (!alive(rt)) continue;
+    const lt = (p.tables ||= []).find((x) => x.id === rt.id);
+    if (!lt) p.tables.push(rt);
+    else for (const [sid, row] of Object.entries(rt.rows || {})) if (!lt.rows[sid] || Object.keys(row).length > Object.keys(lt.rows[sid]).length) lt.rows[sid] = row;
+  }
+  p.tables = (p.tables || []).filter(alive);
+  if (R.watch) {
+    const w = (p.watch ||= { on: true, every: 7, terms: [], inbox: [], seen: [], lastRun: 0 });
+    w.seen = [...new Set([...(w.seen || []), ...(R.watch.seen || [])])];
+    for (const it of R.watch.inbox || []) { const li = w.inbox.find((x) => x.key === it.key); if (!li) w.inbox.push(it); else if (li.status === "new" && it.status !== "new") li.status = it.status; }
+    w.lastRun = Math.max(w.lastRun || 0, R.watch.lastRun || 0); if (!w.terms.length && R.watch.terms?.length) w.terms = R.watch.terms;
+  }
+  if (R.gapsReport && (!p.gapsReport || R.gapsReport.at > p.gapsReport.at)) p.gapsReport = R.gapsReport;
   p.conv = mergeTurns(p.conv, R.conv);
   for (const rd of R.docs || []) {
     if (!alive(rd)) continue;
@@ -136,7 +150,7 @@ function mergeRemote(p, R) {
 const syncRecord = (p) => ({
   version: 2, id: p.id, name: p.name, slug: p.slug, savedAt: Date.now(), experts: p.experts, defaults: p.defaults, deleted: p.deleted || [],
   sources: p.sources.map(({ text, _stored, ghHash, ghIndex, _remoteLearn, status, ...m }) => m),
-  findings: p.findings || [], entities: p.entities || [],
+  findings: p.findings || [], entities: p.entities || [], tables: p.tables || [], watch: p.watch || null, gapsReport: p.gapsReport || null,
   templates: p.templates.map((t) => ({ id: t.id, kind: t.kind, name: t.name, info: t.info, files: t.files.map((f) => f.name) })),
   conv: slimConvForGit(p.conv), docs: p.docs.map((d) => ({ ...slimDoc(d), conv: slimConvForGit(d.conv) })),
 });
