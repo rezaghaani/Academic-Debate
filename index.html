@@ -119,7 +119,7 @@
   <div class="group-label">Claude</div>
   <div class="group">
     <label class="field"><span>API key</span><input id="anthKey" type="password" autocomplete="off" placeholder="sk-ant-..."></label>
-    <label class="field"><span>Model</span><select id="claudeModel"></select></label>
+    <label class="field"><span>Model</span><select id="claudeModel"><option value="">Paste the key first</option></select></label>
     <label class="field"><span>Effort</span><select id="claudeEffort">
       <option value="">Default</option><option>low</option><option>medium</option><option selected>high</option><option>xhigh</option><option>max</option></select></label>
   </div>
@@ -127,12 +127,13 @@
   <div class="group-label">ChatGPT</div>
   <div class="group">
     <label class="field"><span>API key</span><input id="oaiKey" type="password" autocomplete="off" placeholder="sk-..."></label>
-    <label class="field"><span>Model</span><select id="gptModel"></select></label>
+    <label class="field"><span>Model</span><select id="gptModel"><option value="">Paste the key first</option></select></label>
     <label class="field"><span>Effort</span><select id="gptEffort">
       <option value="">Default</option><option>low</option><option>medium</option><option selected>high</option></select></label>
     <label class="field"><span>Image model</span><input id="imgModel" value="gpt-image-1"></label>
   </div>
   <button id="btnLoadModels" class="link-btn">Load model lists</button>
+  <p id="modelsMsg" class="sheet-note"></p>
 
   <div class="group-label">GitHub</div>
   <div class="group">

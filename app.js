@@ -205,7 +205,7 @@ async function gptImage(prompt, signal) {
 
 // ---------------- model lists ----------------
 async function loadModels() {
-  const msg = $("settingsMsg"); msg.textContent = "Loading models...";
+  const msg = $("modelsMsg"); msg.textContent = "Loading models...";
   const out = [];
   if (cfg("anthKey")) {
     try {
@@ -222,13 +222,15 @@ async function loadModels() {
       const r = await fetch("https://api.openai.com/v1/models", { headers: { authorization: "Bearer " + cfg("oaiKey") } });
       const d = await r.json(); if (!r.ok) throw new Error(d.error?.message);
       const skip = /embedding|whisper|tts|dall-e|image|audio|realtime|moderation|transcribe|search|davinci|babbage/;
-      const ids = d.data.map((m) => m.id).filter((i) => /^(gpt|o\d|chatgpt)/.test(i) && !skip.test(i)).sort().reverse();
+      const minor = (i) => (/mini|nano/.test(i) ? 2 : 0) + (/\d{4}-\d{2}-\d{2}|preview/.test(i) ? 1 : 0) + (/^chatgpt|^o\d/.test(i) ? 4 : 0);
+      const ids = d.data.map((m) => m.id).filter((i) => /^(gpt|o\d|chatgpt)/.test(i) && !skip.test(i)).sort((a, b) => minor(a) - minor(b) || b.localeCompare(a, undefined, { numeric: true }));
       fillSelect("gptModel", ids, cfg("gptModel"));
       S.gptIds = ids;
       out.push(`ChatGPT: ${ids.length} models`);
     } catch (e) { out.push("ChatGPT models failed: " + e.message); }
   }
-  msg.textContent = out.join(" · ") || "Add at least one API key first.";
+  msg.textContent = out.join(" · ") || "Paste at least one API key above first.";
+  $("settingsMsg").textContent = msg.textContent;
   const lm = $("learnModel"), cur = cfg("learnModel");
   lm.innerHTML = `<option value="">Same as the Claude model</option>` + (S.claudeIds || []).map((i) => `<option value="${esc(i)}">${esc(i)}</option>`).join("") + (S.gptIds || []).map((i) => `<option value="gpt:${esc(i)}">ChatGPT: ${esc(i)}</option>`).join("");
   lm.value = cur; if (lm.value !== cur) lm.value = "";
@@ -853,6 +855,8 @@ function init() {
     el.addEventListener("change", readSettings);
   });
   readSettings();
+  // a key saved without a model (the list was never loaded): load it now
+  if (!HEADLESS && ((cfg("anthKey") && !cfg("claudeModel")) || (cfg("oaiKey") && !cfg("gptModel")))) loadModels();
   const flip = (s) => { if (S.busy) return; S.on[s] = !S.on[s]; store.set("dr.on", S.on); renderToggles(); };
   $("tgClaude").onclick = () => flip("claude");
   $("tgGpt").onclick = () => flip("gpt");
@@ -878,6 +882,8 @@ function init() {
   $("input").addEventListener("input", autoGrow);
   $("modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
   $("btnLoadModels").onclick = () => { readSettings(); loadModels(); };
+  // a pasted key loads its model list straight away
+  for (const id of ["anthKey", "oaiKey"]) for (const ev of ["change", "paste"]) $(id).addEventListener(ev, () => setTimeout(() => { readSettings(); if ($(id).value.trim()) loadModels(); }, 50));
   $("btnTestGh").onclick = async () => { readSettings(); try { const r = await gh(""); $("settingsMsg").textContent = `Connected to ${r.full_name} (default branch: ${r.default_branch}).`; }
     catch (e) { $("settingsMsg").textContent = e.message; } };
   $("btnNew").onclick = () => { if (S.busy) return; if (!confirm(S.doc ? "Clear this manuscript's chat? The manuscript itself is not changed." : "Start a new conversation? Save the current one to GitHub first if you want to keep it.")) return;
