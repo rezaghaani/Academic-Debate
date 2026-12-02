@@ -113,6 +113,8 @@
 <aside id="settings" class="sheet" aria-label="Settings">
   <div class="sheet-head"><h2>Settings</h2><button class="close">Done</button></div>
   <p class="sheet-note">Keys stay in this browser on this device and go only to Anthropic, OpenAI and GitHub.</p>
+  <button id="btnCheck" class="btn btn-secondary check-btn">Check setup</button>
+  <div id="checkBox" class="learn-box check-box" hidden></div>
 
   <div class="group-label">Claude</div>
   <div class="group">
@@ -158,7 +160,7 @@
     <label class="field"><span>OpenAlex key</span><input id="oaKey" type="password" autocomplete="off" placeholder="optional, for the literature watch"></label>
     <label class="field"><span>Second-model review</span><select id="learnReview"><option value="on">On: the other model checks every claim</option><option value="off">Off</option></select></label>
   </div>
-  <p class="sheet-note">Learning runs only while the app is open (it can be in the background). Deep reading costs one model call per document, and the review a second one; a smaller reading model is cheaper and usually good enough. Every quote is checked against the document, and with review on the other model checks that each claim reads its quote correctly. Topic summaries are refreshed in the background as claims accumulate.</p>
+  <p class="sheet-note">Learning runs while the app is open (it can be in the background), and every night on GitHub if you set up nightly learning (see the README). Deep reading costs one model call per document, and the review a second one; a smaller reading model is cheaper and usually good enough. Every quote is checked against the document, and with review on the other model checks that each claim reads its quote correctly. Topic summaries are refreshed in the background as claims accumulate.</p>
 
   <div class="group-label">Usage</div>
   <div id="usageBox" class="learn-box"></div>
@@ -286,6 +288,7 @@
 <script defer src="review.js"></script>
 <script defer src="figures.js"></script>
 <script defer src="voice.js"></script>
+<script defer src="setup.js"></script>
 <script defer src="app.js"></script>
 </body>
 </html>

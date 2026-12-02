@@ -120,6 +120,7 @@ function initWatch() {
     if (d.wadd) addFromInbox(d.wadd);
     if (d.wign) { const w = watchOf(S.profile), it = w.inbox.find((x) => x.key === d.wign); if (it) { it.status = "ignored"; w.seen.push(it.key); saveProfiles(); renderInbox(); renderLibTabs(); } }
   });
+  if (HEADLESS) return;
   setTimeout(() => { if (watchDue(S.profile) && (S.profile.entities || []).length) runWatch(S.profile).catch(() => {}); }, 8000);
   setInterval(() => { if (!S.busy && watchDue(S.profile)) runWatch(S.profile).catch(() => {}); }, 3600 * 1000);
 }

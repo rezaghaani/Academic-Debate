@@ -222,6 +222,8 @@ async function syncProfile(p = S.profile, { quiet = true } = {}) {
     }
     // 3. skills (shared by all profiles)
     await syncSkills(br);
+    // 4. model choices for the nightly job (never keys)
+    if (!HEADLESS) await pushConfig(br);
     p.syncedAt = Date.now(); SYNC.last = p.syncedAt;
     saveProfiles();
     say(`Synced with GitHub at ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
@@ -234,6 +236,14 @@ async function syncProfile(p = S.profile, { quiet = true } = {}) {
     if (changedLocal && S.profile === p) { await loadTexts(p); rerenderAll(); renderSources(); renderExperts(); renderDocs(); renderTemplates(); renderLearn(); }
     if (SYNC.again) { SYNC.again = false; scheduleSync(3000); }
   }
+}
+const SHARED_SETTINGS = ["claudeModel", "gptModel", "claudeEffort", "gptEffort", "imgModel", "learnModel", "learnDeep", "learnReview", "evidence", "ghBranch", "ghSaveBranch"];
+async function pushConfig(br) {
+  const c = {}; for (const k of SHARED_SETTINGS) if (cfg(k)) c[k] = cfg(k);
+  const text = JSON.stringify({ note: "Model choices for the nightly learning job. API keys are never stored here.", settings: c }, null, 1);
+  if (store.get("dr.cfgPushed", "") === textHash(text)) return;
+  await commitFiles(br, [{ path: "config.json", content: text }], "Settings for nightly learning (Academic Debate)");
+  store.set("dr.cfgPushed", textHash(text));
 }
 async function syncSkills(br) {
   const txt = await rawFile("skills/skills.json", br);

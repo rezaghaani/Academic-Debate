@@ -125,7 +125,26 @@ Open that address in Chrome or Edge, then choose the install icon in the address
 
 1. Open Settings and paste your Anthropic key and your OpenAI key.
 2. Click "Load model lists" and choose a model and reasoning effort for each side. Higher effort means the model thinks longer before answering: more careful, slower and more expensive.
-3. For GitHub, create a fine-grained token at github.com > Settings > Developer settings > Personal access tokens, limited to your paper repository, with Contents and Pull requests set to Read and write. Enter it with the repository name (`username/paper`) and the main branch name (Overleaf projects usually use `master`). Click "Test GitHub connection".
+3. For GitHub, create a fine-grained token at github.com > Settings > Developer settings > Personal access tokens, limited to your paper repository, with Contents and Pull requests set to Read and write. Enter it with the repository name (`username/paper`) and the main branch name (Overleaf projects usually use `master`).
+4. Press **Check setup** at the top of Settings. It tests each key, the chosen models, the search index, GitHub (including writing to the data branch), Crossref and OpenAlex in a few seconds, and says what to fix for anything that fails. It costs a few tokens.
+
+If a model rejects the effort setting, or OpenAI streams a model only for verified organisations, the app retries without that setting and remembers it for that model. Check setup tests again from scratch, so a fixed account is noticed.
+
+## Nightly learning (app closed)
+
+A scheduled GitHub job can do the learning every night, so papers you add during the day are read, reviewed and indexed by morning without the app open. It runs the app itself in a headless browser on GitHub's servers, learns every profile, runs the literature watch when it is due, and syncs back to the data branch. Your devices pick up the results on their next sync with no extra model cost.
+
+To turn it on, open the app repository (`Academic-Debate`) on GitHub, then Settings > Secrets and variables > Actions > New repository secret, and add:
+
+| Secret | Value |
+| --- | --- |
+| `ANTHROPIC_API_KEY` | your Anthropic key (or leave out and use OpenAI only) |
+| `OPENAI_API_KEY` | your OpenAI key (needed for semantic search and the second-model review) |
+| `DATA_TOKEN` | a GitHub token with Contents set to Read and write on your paper repository (the same kind as in Settings) |
+| `DATA_REPO` | your paper repository as `username/paper` |
+| `OPENALEX_KEY` | optional |
+
+The models and reading options come from `config.json` on the data branch, which the app writes when it syncs (never keys). The job runs at 01:43 UTC; to run it now, open Actions > Nightly learning > Run workflow. Each run makes at most 120 model calls (change it in that form or in `.github/workflows/nightly-learning.yml`) and stops after two hours; what is left continues the next night. Secrets are encrypted and never shown. The run log is public because the repository is public, so the job prints only counts. GitHub pauses scheduled jobs in a repository with no commits for 60 days and emails you first; one click under Actions turns it back on.
 
 ## GitHub and Overleaf
 

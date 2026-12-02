@@ -14,6 +14,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const SETTING_IDS = ["anthKey", "claudeModel", "claudeEffort", "oaiKey", "gptModel", "gptEffort", "imgModel",
   "ghToken", "ghRepo", "ghBranch", "ghSaveBranch", "rounds", "judge", "evidence", "ghDataBranch", "learnMode", "learnDeep", "learnModel", "learnReview", "costCap", "trackChanges", "oaKey"];
 
+// Set by the nightly GitHub job (nightly/run.mjs), which drives the app with no one at the screen.
+const HEADLESS = (() => { try { return localStorage.getItem("dr.headless") === "1"; } catch { return false; } })();
 const S = {
   settings: store.get("dr.settings", {}),
   profiles: [],         // research topics (profiles.js)
@@ -76,7 +78,28 @@ async function* sseEvents(r) {
 }
 
 // tag: who/what the tokens are for (usage.js). onText: streams partial text when given.
-async function claudeCall({ system, messages, tools, effort, signal, maxTokens = 16000, model: useModel, tag = {}, onText }) {
+// Some models reject the effort setting, and some OpenAI models stream only for verified
+// organisations. When that happens, retry without it and remember it for that model.
+const QUIRKS = (() => { try { return JSON.parse(localStorage.getItem("dr.quirks") || "{}"); } catch { return {}; } })();
+function noteQuirk(model, what) { (QUIRKS[model] ||= {})[what] = true; try { localStorage.setItem("dr.quirks", JSON.stringify(QUIRKS)); } catch {} }
+async function withFallbacks(fn, opts, model) {
+  const q = QUIRKS[model] || {};
+  let o = { ...opts };
+  if (q.noEffort) o.effort = "";
+  if (q.noStream && o.onText) { const cb = o.onText; delete o.onText; const r = await withFallbacks(fn, o, model); cb(r.text); return r; }
+  try { return await fn(o); }
+  catch (e) {
+    if (e.name === "AbortError") throw e;
+    const m = e.message || "";
+    if (!q.noEffort && /effort|output_config|reasoning/i.test(m)) { noteQuirk(model, "noEffort"); return withFallbacks(fn, opts, model); }
+    if (!q.noStream && o.onText && /stream/i.test(m)) { noteQuirk(model, "noStream"); return withFallbacks(fn, opts, model); }
+    throw e;
+  }
+}
+async function claudeCall(opts) { return withFallbacks(claudeCallRaw, opts, opts.model || cfg("claudeModel")); }
+async function gptCall(opts) { return withFallbacks(gptCallRaw, opts, opts.model || cfg("gptModel")); }
+
+async function claudeCallRaw({ system, messages, tools, effort, signal, maxTokens = 16000, model: useModel, tag = {}, onText }) {
   const key = cfg("anthKey"), model = useModel || cfg("claudeModel");
   if (!key || !model) throw new Error("Add your Anthropic key and pick a Claude model in Settings.");
   const headers = { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json", "anthropic-dangerous-direct-browser-access": "true" };
@@ -128,7 +151,7 @@ async function claudeCall({ system, messages, tools, effort, signal, maxTokens =
 }
 
 // ---------------- API: OpenAI ----------------
-async function gptCall({ system, input, tools, effort, signal, model: useModel, tag = {}, onText }) {
+async function gptCallRaw({ system, input, tools, effort, signal, model: useModel, tag = {}, onText }) {
   const key = cfg("oaiKey"), model = useModel || cfg("gptModel");
   if (!key || !model) throw new Error("Add your OpenAI key and pick a ChatGPT model in Settings.");
   const body = { model, instructions: system, input };
@@ -881,12 +904,13 @@ function init() {
   initWatch();
   initTables();
   initVoice();
+  initSetup();
   $("edReview").onclick = () => { flushEdits(); openReviews(); };
-  if (ghReady()) setTimeout(async () => { if (!(await adoptRemoteProfiles())) syncProfile(S.profile); }, 1500);
+  if (ghReady() && !HEADLESS) setTimeout(async () => { if (!(await adoptRemoteProfiles())) syncProfile(S.profile); }, 1500);
   initEditor();
   const ro = new ResizeObserver(() => document.documentElement.style.setProperty("--composer-h", document.querySelector(".composer").offsetHeight + "px"));
   ro.observe(document.querySelector(".composer"));
-  if (!cfg("anthKey") && !cfg("oaiKey")) openDrawer("settings");
+  if (!cfg("anthKey") && !cfg("oaiKey") && !HEADLESS) openDrawer("settings");
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 loadProfiles().then(init);

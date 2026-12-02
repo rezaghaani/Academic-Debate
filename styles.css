@@ -526,3 +526,19 @@ details.abs p{margin-top:4px;line-height:1.5}
 .rv-role{display:flex!important;align-items:center;gap:6px;margin:0!important;color:var(--text)!important;font-size:14px!important}
 .rv-role input{width:auto!important;margin:0!important}
 .rv-tabs{flex-wrap:wrap}
+
+/* setup check */
+.check-btn{margin:4px 0 2px}
+.check-box{padding:4px 16px}
+.check-row{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--hairline)}
+.check-row:last-child{border-bottom:0}
+.check-row b{display:block;font-size:14px;font-weight:600}
+.ck-text{display:block;font-size:13px;color:var(--text-2);line-height:1.45}
+.ck-fix{display:block;margin-top:3px;color:var(--text)}
+.ck-dot{flex:none;width:9px;height:9px;border-radius:50%;margin-top:6px;background:var(--text-3)}
+.ck-dot.ok{background:#28a745}
+.ck-dot.bad{background:var(--danger)}
+.ck-dot.skip{background:transparent;box-shadow:inset 0 0 0 1.5px var(--text-3)}
+.ck-dot.run{animation:ckpulse 1s ease-in-out infinite}
+@keyframes ckpulse{50%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.ck-dot.run{animation:none}}

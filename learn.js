@@ -271,7 +271,8 @@ function harvestFindings(conv = S.conv) {
 }
 
 // ================= the learning queue =================
-const LEARN = { running: false, paused: false, current: "", errors: 0 };
+// limit/calls: a cap on model calls per run, used by the nightly job
+const LEARN = { running: false, paused: false, current: "", errors: 0, limit: 0, calls: 0 };
 const learnMode = () => cfg("learnMode") || "auto";
 const deepOn = () => cfg("learnDeep") !== "off";
 function readerSide() { const m = cfg("learnModel"); if (m) return m.startsWith("gpt:") ? "gpt" : "claude"; return cfg("anthKey") ? "claude" : "gpt"; }
@@ -315,6 +316,7 @@ async function learnLoop() {
   try {
     for (;;) {
       if (LEARN.paused || !allowedNow()) break;
+      if (LEARN.limit && LEARN.calls >= LEARN.limit) break;
       if (overCap()) { LEARN.paused = true; status(`Learning paused: this month's spending reached your cap of ${fmtUSD(capUSD())}.`, true); break; }
       if (typeof SYNC !== "undefined" && SYNC.running) { LEARN.current = "Waiting for sync with GitHub"; renderLearn(); await sleep(1500); continue; }
       if (S.busy || Date.now() - S.lastTyped < 30000) { LEARN.current = "Waiting: you're writing"; renderLearn(); await sleep(4000); continue; }
@@ -322,6 +324,7 @@ async function learnLoop() {
       if (!job) { LEARN.manualGo = false; break; }
       LEARN.current = job.step === "summary" ? `Summarising the topic “${job.e.name}”` : `${{ index: "Indexing", embed: "Embedding", digest: "Deep-reading", review: "Second model reviewing", ref: "Checking the reference of", table: `Filling table “${job.t?.name}” (${sideName(job.side)}) for` }[job.step]} S${job.s.n}: ${job.s.title.slice(0, 60)}`;
       renderLearn();
+      if (["digest", "review", "summary", "table"].includes(job.step)) LEARN.calls++;
       try { await runJob(p, job); }
       catch (e) {
         if (job.step === "summary") job.e.summaryFailed = (job.e.summaryFailed || 0) + 1;
@@ -565,6 +568,7 @@ function initLearning() {
   $("topicList").addEventListener("click", (e) => { const t = e.target.closest("[data-topic]"); if (t) showTopic(t.dataset.topic); });
   renderLibTabs();
   try { navigator.storage?.persist?.(); } catch {}
+  if (HEADLESS) { renderLearn(); return; }
   setInterval(() => { if (!LEARN.running && learnMode() !== "manual" && nextJob(S.profile) && allowedNow()) learnLoop(); }, 60000);
   renderLearn();
   if (learnMode() === "auto") setTimeout(learnLoop, 3000);
