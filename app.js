@@ -763,6 +763,12 @@ function init() {
   $("btnStop").onclick = () => S.abort?.abort();
   $("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send("chat"); });
   $("btnSettings").onclick = () => openDrawer("settings");
+  // phones: the nav keeps Library; everything else moves into this menu
+  $("btnMore").onclick = () => {
+    const items = [["btnDocs", "Manuscripts"], ["btnExperts", "Experts"], ["btnTemplates", "Templates"], ["btnNew", S.doc ? "Clear this chat" : "New chat"], ["btnSettings", "Settings"]];
+    modal(`<div class="menu">${items.map(([id, label]) => `<button data-go="${id}">${label}</button>`).join("")}</div>`);
+    $("modalBody").querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { closeModal(); $(b.dataset.go).click(); }));
+  };
   $("btnSources").onclick = () => openDrawer("sources");
   $("btnExperts").onclick = () => openDrawer("experts");
   document.querySelectorAll(".sheet .close").forEach((b) => (b.onclick = closeSheets));

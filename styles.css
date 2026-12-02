@@ -440,3 +440,18 @@ label.btn{cursor:pointer}
 .cmp td{padding:8px 10px;border-bottom:1px solid var(--hairline);vertical-align:top}
 .cmp td.num{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
 .cmp-src{font-size:11.5px;color:var(--text-3);margin-top:3px;white-space:nowrap}
+
+/* phones: a More menu instead of an overflowing nav, and one scrolling row of tools */
+.nav-more{display:none}
+.menu{display:flex;flex-direction:column}
+.menu button{text-align:left;font-size:17px;padding:14px 6px;border-bottom:1px solid var(--hairline)}
+.menu button:last-child{border-bottom:0}
+@media (max-width:680px){
+  #btnDocs,#btnExperts,#btnTemplates,#btnNew,#btnSettings{display:none}
+  .nav-more{display:inline-flex}
+  .tools{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .tools::-webkit-scrollbar{display:none}
+  .tool{flex-shrink:0}
+  .composer-bar{gap:6px}
+}
+.modal-box:has(.menu){background:var(--surface);width:min(360px,100%);padding:8px 18px}
