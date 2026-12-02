@@ -12,7 +12,7 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const SETTING_IDS = ["anthKey", "claudeModel", "claudeEffort", "oaiKey", "gptModel", "gptEffort", "imgModel",
-  "ghToken", "ghRepo", "ghBranch", "ghSaveBranch", "rounds", "judge", "evidence", "ghDataBranch", "learnMode", "learnDeep", "learnModel", "learnReview"];
+  "ghToken", "ghRepo", "ghBranch", "ghSaveBranch", "rounds", "judge", "evidence", "ghDataBranch", "learnMode", "learnDeep", "learnModel", "learnReview", "costCap"];
 
 const S = {
   settings: store.get("dr.settings", {}),
@@ -28,7 +28,7 @@ const S = {
   target: null,         // passage selected in the editor
 };
 function newConv() { return { id: new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-"), turns: [], sources: [] }; }
-function saveConv() { if (S.conv && harvestFindings()) renderLearn(); saveProfiles(); }
+function saveConv() { if (S.conv && harvestFindings()) renderLearn(); saveProfiles(); scheduleSync(90000); }
 const cfg = (k) => S.settings[k] ?? "";
 
 // ---------------- prompts ----------------
@@ -60,24 +60,59 @@ ${transcript}
 Write the single best answer to the researcher's latest message, using everything the two assistants agreed on. Write it as the answer itself, not as a description of the debate. If any substantive disagreement remains, add a short final section titled "Points still disputed" stating both positions fairly.`;
 
 // ---------------- API: Claude ----------------
-async function claudeCall({ system, messages, tools, effort, signal, maxTokens = 16000, model: useModel }) {
+// Server-sent events reader (used for answers that appear word by word)
+async function* sseEvents(r) {
+  const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
+  for (;;) {
+    const { done, value } = await rd.read(); if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let k;
+    while ((k = buf.indexOf("\n\n")) >= 0) {
+      const chunk = buf.slice(0, k); buf = buf.slice(k + 2);
+      const data = chunk.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("\n");
+      if (data && data !== "[DONE]") { try { yield JSON.parse(data); } catch {} }
+    }
+  }
+}
+
+// tag: who/what the tokens are for (usage.js). onText: streams partial text when given.
+async function claudeCall({ system, messages, tools, effort, signal, maxTokens = 16000, model: useModel, tag = {}, onText }) {
   const key = cfg("anthKey"), model = useModel || cfg("claudeModel");
   if (!key || !model) throw new Error("Add your Anthropic key and pick a Claude model in Settings.");
+  const headers = { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json", "anthropic-dangerous-direct-browser-access": "true" };
+  const eff = effort ?? cfg("claudeEffort");
+  if (onText && !tools) {
+    const body = { model, max_tokens: maxTokens, system, messages, stream: true };
+    if (eff) body.output_config = { effort: eff };
+    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", signal, headers, body: JSON.stringify(body) });
+    if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error("Claude: " + (d.error?.message || r.status)); }
+    if (!(r.headers.get("content-type") || "").includes("event-stream")) { // a proxy or server that doesn't stream
+      const d = await r.json(); const u = d.usage || {};
+      trackUsage(model, (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0), u.output_tokens || 0, tag);
+      const txt = (d.content || []).filter((b) => b.type === "text").map((b) => b.text).join(""); onText(txt);
+      return { text: txt, blocks: d.content || [], found: [] };
+    }
+    let text = "", inTok = 0, outTok = 0;
+    for await (const ev of sseEvents(r)) {
+      if (ev.type === "message_start") { const u = ev.message?.usage || {}; inTok = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0); outTok = u.output_tokens || 0; }
+      else if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta") { text += ev.delta.text; onText(text); }
+      else if (ev.type === "message_delta" && ev.usage) outTok = ev.usage.output_tokens ?? outTok;
+      else if (ev.type === "error") throw new Error("Claude: " + (ev.error?.message || "stream error"));
+    }
+    trackUsage(model, inTok, outTok, tag);
+    return { text, blocks: [{ type: "text", text }], found: [] };
+  }
   let msgs = messages.slice();
   const all = [];
   for (let i = 0; i < 4; i++) {
     const body = { model, max_tokens: maxTokens, system, messages: msgs };
-    const eff = effort ?? cfg("claudeEffort");
     if (eff) body.output_config = { effort: eff };
     if (tools) body.tools = tools;
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST", signal,
-      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json",
-        "anthropic-dangerous-direct-browser-access": "true" },
-      body: JSON.stringify(body),
-    });
+    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", signal, headers, body: JSON.stringify(body) });
     const d = await r.json();
     if (!r.ok) throw new Error("Claude: " + (d.error?.message || r.status));
+    const u = d.usage || {};
+    trackUsage(model, (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0), u.output_tokens || 0, tag);
     all.push(...d.content);
     if (d.stop_reason !== "pause_turn") break;
     msgs = [...msgs, { role: "assistant", content: d.content }];
@@ -88,24 +123,39 @@ async function claudeCall({ system, messages, tools, effort, signal, maxTokens =
     if (b.type === "web_search_tool_result" && Array.isArray(b.content))
       b.content.forEach((x) => x.url && found.push({ url: x.url, title: x.title }));
   }
+  if (onText) onText(text);
   return { text, blocks: all, found };
 }
 
 // ---------------- API: OpenAI ----------------
-async function gptCall({ system, input, tools, effort, signal, model: useModel }) {
+async function gptCall({ system, input, tools, effort, signal, model: useModel, tag = {}, onText }) {
   const key = cfg("oaiKey"), model = useModel || cfg("gptModel");
   if (!key || !model) throw new Error("Add your OpenAI key and pick a ChatGPT model in Settings.");
   const body = { model, instructions: system, input };
   const eff = effort ?? cfg("gptEffort");
   if (eff) body.reasoning = { effort: eff };
   if (tools) body.tools = tools;
+  const stream = !!onText;
+  if (stream) body.stream = true;
   const r = await fetch("https://api.openai.com/v1/responses", {
     method: "POST", signal,
     headers: { authorization: "Bearer " + key, "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  const d = await r.json();
-  if (!r.ok) throw new Error("ChatGPT: " + (d.error?.message || r.status));
+  let d;
+  if (stream && r.ok && (r.headers.get("content-type") || "").includes("event-stream")) {
+    let partial = "";
+    for await (const ev of sseEvents(r)) {
+      if (ev.type === "response.output_text.delta") { partial += ev.delta || ""; onText(partial); }
+      else if (ev.type === "response.completed") d = ev.response;
+      else if (ev.type === "response.failed" || ev.type === "error") throw new Error("ChatGPT: " + (ev.response?.error?.message || ev.error?.message || ev.message || "stream error"));
+    }
+    if (!d) d = { output: [{ type: "message", content: [{ type: "output_text", text: partial, annotations: [] }] }] };
+  } else {
+    d = await r.json();
+    if (!r.ok) throw new Error("ChatGPT: " + (d.error?.message || r.status));
+  }
+  trackUsage(model, d.usage?.input_tokens || 0, d.usage?.output_tokens || 0, tag);
   let text = ""; const found = [];
   for (const item of d.output || []) {
     if (item.type !== "message") continue;
@@ -232,7 +282,7 @@ async function fetchIntoSource(src, signal) {
   src.status = "reading"; renderSources();
   try {
     const r = await claudeCall({
-      system: "You fetch web pages. Do not summarise.", effort: "low", maxTokens: 1024, signal,
+      system: "You fetch web pages. Do not summarise.", effort: "low", maxTokens: 1024, signal, tag: { purpose: "fetch" },
       tools: [{ type: "web_fetch_20250910", name: "web_fetch", max_uses: 1, max_content_tokens: 40000 }],
       messages: [{ role: "user", content: `Use web_fetch on this exact URL, then reply only DONE.\n${src.url}` }],
     });
@@ -255,9 +305,10 @@ function sourcesBlock() {
   return "\n\n<shared_sources>\n" + on.map((s) =>
     `<source id="S${s.n}" title="${esc(s.title)}" url="${esc(s.url)}" access="${s.access === "abstract" ? "abstract-only" : "full-text"}">\n${s.text.slice(0, 30000)}${s.text.length > 30000 ? "\n[source truncated here]" : ""}\n</source>`).join("\n") + "\n</shared_sources>";
 }
-function systemPrompt(expertId, t) {
+// side: "claude" or "gpt"; skills can be given to one model only
+function systemPrompt(expertId, t, side) {
   const ex = S.profile.experts.find((e) => e.id === expertId);
-  return BASE_SYSTEM + (ex ? `\n\n<expert_role name="${esc(ex.name)}">\n${ex.text}\n</expert_role>` : "") + (t && CTX.has(t.id) ? libraryBlock(t) : libraryMode() ? "" : sourcesBlock()) + manuscriptBlock() + evidenceRules();
+  return BASE_SYSTEM + (ex ? `\n\n<expert_role name="${esc(ex.name)}">\n${ex.text}\n</expert_role>` : "") + skillsBlock(side, t) + (t && CTX.has(t.id) ? libraryBlock(t) : libraryMode() ? "" : sourcesBlock()) + manuscriptBlock() + evidenceRules();
 }
 
 // ---------------- history ----------------
@@ -298,6 +349,7 @@ async function send(kind = "chat", opts = {}) {
   if (!text && !S.pending.length) return;
   const sides = activeSides();
   if (!sides.length) { status("Turn on Claude, ChatGPT or both.", true); return; }
+  if (overCap() && !confirm(`This month's spending has reached your cap of ${fmtUSD(capUSD())}. Send anyway?`)) return;
   if (kind === "debate" && sides.length < 2) { status("Turn on both Claude and ChatGPT to run a debate.", true); return; }
   if (kind === "image" && !S.on.gpt) { status("Image generation needs ChatGPT turned on.", true); return; }
   const mode = opts.mode || (kind === "chat" ? (sides.length === 2 ? "both" : sides[0]) : kind);
@@ -340,20 +392,25 @@ async function send(kind = "chat", opts = {}) {
   } finally { setBusy(false); saveConv(); render(); }
 }
 
-async function runOne(side, t, signal, extra) {
-  const sys = systemPrompt(t.expert, t);
+// onText (optional) receives the answer as it is written
+async function runOne(side, t, signal, extra, onText) {
+  const sys = systemPrompt(t.expert, t, side);
   const { c, g } = history(t);
   if (extra) { c.push(...extra.c); g.push(...extra.g); }
-  return side === "claude" ? (await claudeCall({ system: sys, messages: c, signal })).text
-                           : (await gptCall({ system: sys, input: g, signal })).text;
+  const tag = { purpose: t.mode === "debate" ? "debate" : t.create ? "create" : "chat", turn: t, side };
+  return side === "claude" ? (await claudeCall({ system: sys, messages: c, signal, tag, onText })).text
+                           : (await gptCall({ system: sys, input: g, signal, tag, onText })).text;
 }
+// redraw at most every 150 ms while answers stream in
+let streamT = 0;
+function streamRender() { const now = Date.now(); if (now - streamT > 150) { streamT = now; render(); } }
 
 async function runPair(t, signal) {
   const sides = t.mode === "both" ? ["claude", "gpt"] : [t.mode];
   sides.forEach((s) => (t[s] = { status: "thinking" }));
   render();
   await Promise.all(sides.map(async (s) => {
-    try { t[s] = { text: await runOne(s, t, signal) }; }
+    try { t[s] = { text: await runOne(s, t, signal, null, (txt) => { t[s] = { streaming: true, text: txt }; streamRender(); }) }; }
     catch (e) { if (e.name === "AbortError") throw e; t[s] = { error: e.message }; }
     saveConv(); render();
   }));
@@ -365,13 +422,12 @@ async function runResearch(t, signal) {
   sides.forEach((s) => (t[s] = { status: "searching" })); render();
   const ask = `Research task: ${t.user}\nSearch the web thoroughly, then report the key findings with the source URL for each claim.`;
   const tc = { ...t, user: ask, prompt: null };
-  const sys = systemPrompt(t.expert);
   const { c, g } = history(tc);
   const jobs = [
-    sides.includes("claude") && claudeCall({ system: sys, messages: c, signal, tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 6 }] })
+    sides.includes("claude") && claudeCall({ system: systemPrompt(t.expert, null, "claude"), messages: c, signal, tag: { purpose: "search", turn: t, side: "claude" }, tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 6 }] })
       .then((r) => { t.claude = { text: r.text }; r.found.forEach((f) => addSource({ ...f, by: "claude" })); })
       .catch((e) => { if (e.name === "AbortError") throw e; t.claude = { error: e.message }; }),
-    sides.includes("gpt") && gptCall({ system: sys, input: g, signal, tools: [{ type: "web_search" }] })
+    sides.includes("gpt") && gptCall({ system: systemPrompt(t.expert, null, "gpt"), input: g, signal, tag: { purpose: "search", turn: t, side: "gpt" }, tools: [{ type: "web_search" }] })
       .then((r) => { t.gpt = { text: r.text }; r.found.forEach((f) => addSource({ ...f, by: "gpt" })); })
       .catch((e) => { if (e.name === "AbortError") throw e; t.gpt = { error: e.message }; }),
   ].filter(Boolean);
@@ -389,7 +445,8 @@ async function runDebate(t, signal) {
   const rounds = Math.max(1, Math.min(6, +cfg("rounds") || 3));
   t.debate = { transcript: [], stage: "Independent answers" }; render();
   const ans = {};
-  await Promise.all(["claude", "gpt"].map(async (s) => { ans[s] = await runOne(s, t, signal); }));
+  const live = (s) => (txt) => { t.debate.live = { ...(t.debate.live || {}), [s]: txt.length }; streamRender(); };
+  await Promise.all(["claude", "gpt"].map(async (s) => { ans[s] = await runOne(s, t, signal, null, live(s)); }));
   t.debate.transcript.push({ side: "claude", label: "Independent answer", text: ans.claude },
                            { side: "gpt", label: "Independent answer", text: ans.gpt });
   let agreedAt = 0;
@@ -401,7 +458,7 @@ async function runDebate(t, signal) {
       const prompt = DEBATE_ROUND(ans[s], ans[other], r, rounds);
       const extra = { c: [{ role: "assistant", content: ans[s] }, { role: "user", content: prompt }],
                       g: [{ role: "assistant", content: ans[s] }, { role: "user", content: prompt }] };
-      next[s] = await runOne(s, t, signal, extra);
+      next[s] = await runOne(s, t, signal, extra, live(s));
     }));
     Object.assign(ans, next);
     t.debate.transcript.push({ side: "claude", label: `Round ${r}`, text: ans.claude }, { side: "gpt", label: `Round ${r}`, text: ans.gpt });
@@ -488,10 +545,12 @@ function renderTurn(t) {
     const d = t.debate || {};
     const card = document.createElement("div"); card.className = "card debate" + (t.kept != null ? " is-kept" : "");
     if (!d.final) {
-      card.innerHTML = `<div class="card-head"><b>Debate</b></div><div class="thinking">${esc(d.stage || "Stopped")}... the answers stay hidden until the debate ends.</div>`;
+      const lv = d.live || {}, words = (n) => n ? `${Math.round(n / 6)} words` : "";
+      const prog = d.stage && (lv.claude || lv.gpt) ? `<div class="debate-live"><span class="dot-c"></span>Claude ${words(lv.claude) || "thinking"}<span class="dot-g"></span>ChatGPT ${words(lv.gpt) || "thinking"}</div>` : "";
+      card.innerHTML = `<div class="card-head"><b>Debate</b><span class="usage">${usageLabel(turnUsage(t))}</span></div><div class="thinking">${esc(d.stage || "Stopped")}... the answers stay hidden until the debate ends.</div>${prog}`;
     } else {
       const who = d.judge === "gpt" ? "ChatGPT" : "Claude";
-      card.innerHTML = `<div class="card-head"><b>Agreed answer</b><span>${d.agreedAt ? "consensus in round " + d.agreedAt : "rounds finished"} · written by ${who}</span></div>`;
+      card.innerHTML = `<div class="card-head"><b>Agreed answer</b><span>${d.agreedAt ? "consensus in round " + d.agreedAt : "rounds finished"} · written by ${who}</span></div><div class="usage-line">${usageLabel(turnUsage(t))}</div>`;
       const body = document.createElement("div"); body.className = "card-body";
       body.appendChild(md(t.kept ?? d.final)); card.appendChild(body);
       card.appendChild(actions(t, t.kept ?? d.final, "debate"));
@@ -512,7 +571,7 @@ function renderTurn(t) {
     const r = t[s]; const name = s === "claude" ? "Claude" : "ChatGPT";
     const isKept = t.kept != null && t.keptFrom === s;
     const card = document.createElement("div"); card.className = "card " + s + (isKept ? " is-kept" : "");
-    card.innerHTML = `<div class="card-head"><b>${name}</b><span>${isKept ? (t.edited ? "kept, edited" : "kept") : ""}</span></div>`;
+    card.innerHTML = `<div class="card-head"><b>${name}</b><span class="usage">${r.streaming ? "writing\u2026" : usageLabel(t.usage?.[s])}</span><span>${isKept ? (t.edited ? "kept, edited" : "kept") : ""}</span></div>`;
     const body = document.createElement("div"); body.className = "card-body";
     if (r.status) body.innerHTML = `<div class="thinking">${esc(r.status)}...</div>`;
     else if (r.error) body.innerHTML = `<div class="err">${esc(r.error)}</div>`;
@@ -522,8 +581,9 @@ function renderTurn(t) {
         const a = document.createElement("a"); a.href = r.image; a.download = "image.png"; a.textContent = "Download image"; body.appendChild(a); }
       body.appendChild(md(isKept ? t.kept : r.text));
     }
+    if (r.streaming) body.classList.add("streaming");
     card.appendChild(body);
-    if (r.text != null && !r.image) card.appendChild(actions(t, isKept ? t.kept : r.text, s));
+    if (r.text != null && !r.image && !r.streaming) card.appendChild(actions(t, isKept ? t.kept : r.text, s));
     pair.appendChild(card);
   }
   el.appendChild(pair);
@@ -716,7 +776,7 @@ function modal(html) { $("modalBody").innerHTML = html; $("modal").classList.rem
 function closeModal() { $("modal").classList.add("hidden"); }
 function readSettings() { SETTING_IDS.forEach((id) => (S.settings[id] = $(id).value)); store.set("dr.settings", S.settings); }
 function renderAttach() { $("attachList").innerHTML = S.pending.map((a) => `<span>${esc(a.name)}</span>`).join(""); }
-const SHEETS = ["settings", "sources", "experts", "manuscripts", "profiles", "templates"];
+const SHEETS = ["settings", "sources", "experts", "manuscripts", "profiles", "templates", "skills"];
 function openDrawer(id) {
   const opening = !$(id).classList.contains("open");
   SHEETS.forEach((d) => $(d).classList.toggle("open", opening && d === id));
@@ -762,10 +822,10 @@ function init() {
   $("btnImage").onclick = () => send("image");
   $("btnStop").onclick = () => S.abort?.abort();
   $("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send("chat"); });
-  $("btnSettings").onclick = () => openDrawer("settings");
+  $("btnSettings").onclick = () => { openDrawer("settings"); renderUsage(); };
   // phones: the nav keeps Library; everything else moves into this menu
   $("btnMore").onclick = () => {
-    const items = [["btnDocs", "Manuscripts"], ["btnExperts", "Experts"], ["btnTemplates", "Templates"], ["btnNew", S.doc ? "Clear this chat" : "New chat"], ["btnSettings", "Settings"]];
+    const items = [["btnDocs", "Manuscripts"], ["btnSkills", "Skills"], ["btnExperts", "Experts"], ["btnTemplates", "Templates"], ["btnNew", S.doc ? "Clear this chat" : "New chat"], ["btnSettings", "Settings"]];
     modal(`<div class="menu">${items.map(([id, label]) => `<button data-go="${id}">${label}</button>`).join("")}</div>`);
     $("modalBody").querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { closeModal(); $(b.dataset.go).click(); }));
   };
@@ -794,7 +854,7 @@ function init() {
   $("btnAddUrl").onclick = () => { const u = $("srcUrl").value.trim(); if (!u) return; $("srcUrl").value = ""; fetchIntoSource(addSource({ url: u, by: "link" })); };
   $("srcList").addEventListener("click", (e) => {
     const d = e.target.dataset;
-    if (d.del) { const gone = S.profile.sources.find((s) => s.id === d.del); if (gone) forgetSource(gone); S.profile.sources = S.profile.sources.filter((s) => s.id !== d.del); renderLearn(); }
+    if (d.del) { const gone = S.profile.sources.find((s) => s.id === d.del); if (gone) { forgetSource(gone); tomb(S.profile, gone.id); } S.profile.sources = S.profile.sources.filter((s) => s.id !== d.del); renderLearn(); }
     if (d.on) { const s = S.profile.sources.find((x) => x.id === d.on); s.on = e.target.checked; KB.dirty = true; }
     if (d.read) { fetchIntoSource(S.profile.sources.find((x) => x.id === d.read)); }
     if (d.attach) { $("srcAttachOne").dataset.target = d.attach; $("srcAttachOne").click(); return; }
@@ -805,7 +865,7 @@ function init() {
   $("btnExRepo").onclick = async () => { const p = $("exPath").value.trim(); if (!p) return;
     try { $("exText").value = await readRepoFile(p); if (!$("exName").value) $("exName").value = p.split("/").slice(-2, -1)[0] || p; } catch (e) { alert(e.message); } };
   $("exList").addEventListener("click", (e) => { const id = e.target.dataset.exdel; if (!id) return;
-    S.profile.experts = S.profile.experts.filter((x) => x.id !== id); saveProfiles(); renderExperts(); });
+    S.profile.experts = S.profile.experts.filter((x) => x.id !== id); tomb(S.profile, id); saveProfiles(); renderExperts(); });
   // turns left mid-run after a reload are marked stopped
   S.conv.turns.forEach((t) => { ["claude", "gpt"].forEach((s) => { if (t[s]?.status) t[s] = { error: "Interrupted." }; });
     if (t.debate && !t.debate.final) t.debate.stage = "Interrupted"; });
@@ -813,6 +873,8 @@ function init() {
   initProfiles();
   initTemplates();
   initLearning();
+  initSkills();
+  if (ghReady()) setTimeout(async () => { if (!(await adoptRemoteProfiles())) syncProfile(S.profile); }, 1500);
   initEditor();
   const ro = new ResizeObserver(() => document.documentElement.style.setProperty("--composer-h", document.querySelector(".composer").offsetHeight + "px"));
   ro.observe(document.querySelector(".composer"));

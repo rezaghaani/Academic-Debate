@@ -730,7 +730,7 @@ function initEditor() {
   $("docList").addEventListener("click", (e) => {
     const o = e.target.dataset.docopen, x = e.target.dataset.docdel;
     if (o) openDoc(o);
-    if (x && confirm("Remove this manuscript and its chat from this device? Anything saved to GitHub stays there.")) { S.profile.docs = S.profile.docs.filter((d) => d.id !== x); saveDocs(); renderDocs(); }
+    if (x && confirm("Remove this manuscript and its chat from this device? Anything saved to GitHub stays there.")) { S.profile.docs = S.profile.docs.filter((d) => d.id !== x); tomb(S.profile, x); saveDocs(); renderDocs(); }
   });
 
   // resizable split

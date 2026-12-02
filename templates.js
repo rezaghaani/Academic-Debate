@@ -478,6 +478,7 @@ function openCreate() {
 async function buildFromAnswer(t, text) {
   const tpl = S.profile.templates.find((x) => x.id === t.create.templateId) || defaultTpl(t.create.kind);
   if (!tpl) { status(`The ${KIND_NAME[t.create.kind]} template is no longer in this profile.`, true); return; }
+  if (!tpl.files.every((f) => f.data)) { status(`The template "${tpl.name}" hasn't finished downloading from GitHub yet. Try Sync now in Profiles.`, true); return; }
   status("Building the file\u2026");
   try {
     const r = t.create.kind === "pptx" ? await buildPptx(tpl, parseDeck(text)) : await buildDocx(tpl, text);
@@ -503,7 +504,7 @@ function initTemplates() {
     const d = e.target.dataset;
     if (d.tdef) { const t = S.profile.templates.find((x) => x.id === d.tdef); S.profile.defaults[t.kind] = t.id; saveProfiles(); renderTemplates(); }
     if (d.tdel) { const t = S.profile.templates.find((x) => x.id === d.tdel); if (!confirm(`Remove the template "${t.name}" from ${S.profile.name}?`)) return;
-      S.profile.templates = S.profile.templates.filter((x) => x !== t); if (S.profile.defaults[t.kind] === t.id) S.profile.defaults[t.kind] = tplOf(t.kind)[0]?.id || null; saveProfiles(); renderTemplates(); }
+      S.profile.templates = S.profile.templates.filter((x) => x !== t); tomb(S.profile, t.id); if (S.profile.defaults[t.kind] === t.id) S.profile.defaults[t.kind] = tplOf(t.kind)[0]?.id || null; saveProfiles(); renderTemplates(); }
     if (d.tnew) { const t = S.profile.templates.find((x) => x.id === d.tnew); const doc = newDoc(latexMain(t)); doc.templateId = t.id; openDoc(doc.id); }
   });
 }

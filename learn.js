@@ -134,6 +134,7 @@ async function embed(texts) {
     body: JSON.stringify({ model: EMB_MODEL, input: texts, dimensions: EMB_DIM }),
   });
   const d = await r.json(); if (!r.ok) throw new Error("Embeddings: " + (d.error?.message || r.status));
+  trackUsage(EMB_MODEL, d.usage?.total_tokens || d.usage?.prompt_tokens || 0, 0, { purpose: "embed" });
   return d.data.sort((a, b) => a.index - b.index).map((x) => Float32Array.from(x.embedding));
 }
 async function semantic(query, limit) {
@@ -310,6 +311,8 @@ async function learnLoop() {
   try {
     for (;;) {
       if (LEARN.paused || !allowedNow()) break;
+      if (overCap()) { LEARN.paused = true; status(`Learning paused: this month's spending reached your cap of ${fmtUSD(capUSD())}.`, true); break; }
+      if (typeof SYNC !== "undefined" && SYNC.running) { LEARN.current = "Waiting for sync with GitHub"; renderLearn(); await sleep(1500); continue; }
       if (S.busy || Date.now() - S.lastTyped < 30000) { LEARN.current = "Waiting: you're writing"; renderLearn(); await sleep(4000); continue; }
       const p = S.profile, job = nextJob(p);
       if (!job) { LEARN.manualGo = false; break; }
@@ -325,7 +328,7 @@ async function learnLoop() {
       saveProfiles(); renderLearn(); renderFindings(); renderTopics();
       if (S.profile !== p) break;
     }
-  } finally { LEARN.running = false; LEARN.current = ""; renderLearn(); renderSources(); }
+  } finally { LEARN.running = false; LEARN.current = ""; renderLearn(); renderSources(); if (typeof scheduleSync === "function") scheduleSync(20000); }
 }
 
 async function runJob(p, job) {
@@ -335,24 +338,24 @@ async function runJob(p, job) {
   if (step === "index") {
     const chunks = chunkText(s.text);
     await idb.set("chunks:" + s.id, { chunks, emb: null });
-    s.learn.indexed = true; s.learn.chunks = chunks.length; KB.dirty = true;
+    s.learn.indexed = true; s.learn.chunks = chunks.length; s.learn.at = Date.now(); KB.dirty = true;
   } else if (step === "embed") {
     const rec = await idb.get("chunks:" + s.id);
     if (!rec) { s.learn.indexed = false; return; }
     const out = new Float32Array(rec.chunks.length * EMB_DIM);
     for (let i = 0; i < rec.chunks.length; i += 96) { const vs = await embed(rec.chunks.slice(i, i + 96).map((c) => c.t)); vs.forEach((v, k) => out.set(v, (i + k) * EMB_DIM)); }
     rec.emb = out; await idb.set("chunks:" + s.id, rec);
-    s.learn.embedded = true; KB.dirty = true;
-  } else if (step === "digest") { await digest(p, s); s.learn.digested = true; }
-  else if (step === "review") { await review(p, s); s.learn.reviewed = true; }
+    s.learn.embedded = true; s.learn.at = Date.now(); KB.dirty = true;
+  } else if (step === "digest") { await digest(p, s); s.learn.digested = true; s.learn.at = Date.now(); }
+  else if (step === "review") { await review(p, s); s.learn.reviewed = true; s.learn.at = Date.now(); }
 }
 
 // one call to the chosen side ("claude" or "gpt"); the reading model setting applies to the reader
 async function askSide(side, system, user, { reader = false, maxTokens = 8000 } = {}) {
   const m = cfg("learnModel"), own = reader && m ? (m.startsWith("gpt:") ? m.slice(4) : m) : undefined;
   return side === "gpt"
-    ? (await gptCall({ system, input: [{ role: "user", content: user }], effort: "low", model: own })).text
-    : (await claudeCall({ system, messages: [{ role: "user", content: user }], effort: "low", maxTokens, model: own })).text;
+    ? (await gptCall({ system, input: [{ role: "user", content: user }], effort: "low", model: own, tag: { purpose: "learn" } })).text
+    : (await claudeCall({ system, messages: [{ role: "user", content: user }], effort: "low", maxTokens, model: own, tag: { purpose: "learn" } })).text;
 }
 const sideName = (side) => side === "gpt" ? "ChatGPT" : "Claude";
 function parseJson(text) {
@@ -421,7 +424,7 @@ async function summarise(p, e) {
   const lines = cl.map((f) => { const s = src(f.n); return `${claimLine(f)}${s?.meta?.year ? " (" + s.meta.year + ")" : ""}`; }).join("\n");
   const text = await askSide(readerSide(), `You write living evidence summaries for a researcher's knowledge base on "${p.name}".`,
     `Write a summary of 80 to 160 words about "${e.name}", using ONLY the claims below. End every sentence that states a fact with the marker of the claim it rests on, copied exactly from the list below (the [S#: "..."] part, with the real number and quote). Point out where studies disagree, and treat DISPUTED claims with caution. No headings, no list, no preamble.\n\n${lines}`, { reader: true, maxTokens: 1500 });
-  e.summary = text.trim(); e.summaryAt = Date.now(); e.summaryCount = claimsOf(p, e).length; e.summaryBy = sideName(readerSide());
+  e.summary = text.trim(); e.summaryAt = Date.now(); e.updatedAt = Date.now(); e.summaryCount = claimsOf(p, e).length; e.summaryBy = sideName(readerSide());
 }
 
 // ================= export / import for GitHub (plain JSON lines) =================
@@ -546,7 +549,7 @@ function initLearning() {
   $("findFilter").addEventListener("change", renderFindings);
   $("findList").addEventListener("click", (e) => {
     const ev = e.target.closest(".ev[data-s]"); if (ev) { showEvidence(ev.dataset.s, decodeURIComponent(ev.dataset.q)); return; }
-    const id = e.target.dataset.fdel; if (id) { S.profile.findings = S.profile.findings.filter((f) => f.id !== id); pruneEntities(S.profile); saveProfiles(); renderFindings(); renderLearn(); }
+    const id = e.target.dataset.fdel; if (id) { S.profile.findings = S.profile.findings.filter((f) => f.id !== id); tomb(S.profile, id); pruneEntities(S.profile); saveProfiles(); renderFindings(); renderLearn(); }
   });
   $("topicList").addEventListener("click", (e) => { const t = e.target.closest("[data-topic]"); if (t) showTopic(t.dataset.topic); });
   try { navigator.storage?.persist?.(); } catch {}

@@ -455,3 +455,23 @@ label.btn{cursor:pointer}
   .composer-bar{gap:6px}
 }
 .modal-box:has(.menu){background:var(--surface);width:min(360px,100%);padding:8px 18px}
+
+/* ================= stage 1: streaming, usage, skills ================= */
+.card-head .usage{font-size:11.5px;color:var(--text-3);font-weight:500;background:none!important;padding:0!important;margin-left:auto;font-variant-numeric:tabular-nums}
+.card-head .usage:empty{display:none}
+.usage-line{font-size:11.5px;color:var(--text-3);margin:-4px 0 6px;font-variant-numeric:tabular-nums}
+.usage-line:empty{display:none}
+.card-body.streaming>div>:last-child::after{content:"";display:inline-block;width:7px;height:1.05em;margin-left:3px;vertical-align:-2px;background:var(--accent);border-radius:1px;animation:blink 1s steps(2,start) infinite}
+@keyframes blink{to{visibility:hidden}}
+.debate-live{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-2);font-variant-numeric:tabular-nums;margin-top:6px}
+.debate-live .dot-c,.debate-live .dot-g{width:8px;height:8px;border-radius:50%;margin-left:6px}
+.debate-live .dot-c{background:var(--claude);margin-left:0}.debate-live .dot-g{background:var(--gpt)}
+.usage-top{margin-bottom:8px}
+.usage-tbl{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+.usage-tbl th{text-align:left;font-weight:600;color:var(--text-3);padding:6px 4px;border-bottom:1px solid var(--hairline)}
+.usage-tbl td{padding:5px 4px;border-bottom:1px solid var(--hairline);word-break:break-all}
+.usage-tbl td.num{white-space:nowrap}
+.usage-tbl input.price{width:64px;border:0;border-radius:6px;background:var(--fill);padding:4px 6px;font-size:12.5px;text-align:right}
+.skill-ctl{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.skill-ctl select{height:28px;border:0;border-radius:var(--r-pill);background:var(--fill);padding:0 10px;font-size:12.5px;font-weight:500}
+.sk-pick{cursor:pointer}

@@ -66,6 +66,8 @@ async function loadProfiles() {
   S.profile = S.profiles.find((p) => p.id === act) || S.profiles[0];
   S.conv = S.profile.conv;
   await loadTexts(S.profile);
+  await loadSkills();
+  await loadUsage();
 }
 
 async function switchProfile(id) {
@@ -77,7 +79,8 @@ async function switchProfile(id) {
   S.profile = p; S.conv = p.conv; S.target = null; S.pending = []; KB.dirty = true;
   await loadTexts(p);
   store.set("dr.profile", p.id);
-  renderAttach(); rerenderAll(); renderSources(); renderExperts(); renderDocs(); renderTemplates(); renderProfiles(); renderProfileName(); renderLearn();
+  renderAttach(); rerenderAll(); renderSources(); renderExperts(); renderDocs(); renderTemplates(); renderProfiles(); renderProfileName(); renderLearn(); renderSkills();
+  if (ghReady()) syncProfile(p); // pull what other devices learned before learning here
   kickLearning();
   if (p.openDoc && p.docs.some((d) => d.id === p.openDoc)) openDoc(p.openDoc);
   status(`Switched to ${p.name}.`);
@@ -98,7 +101,8 @@ function renderProfiles() {
     <div class="li-btns">${x === p ? "" : `<button data-switch="${x.id}">Open</button>`}</div></div>`).join("");
   $("profNameInput").value = p.name;
   $("profSlug").value = p.slug;
-  $("profGhInfo").textContent = `Backed up to profiles/${p.slug}/ on the ${cfg("ghDataBranch") || "academic-debate-data"} branch` + (p.backedUp ? ` · last ${new Date(p.backedUp).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "");
+  $("profGhInfo").textContent = ghReady() ? `Shared through profiles/${p.slug}/ on the ${cfg("ghDataBranch") || "academic-debate-data"} branch, so every device uses the same library and learning.` : "Add your GitHub token and repository in Settings to share this profile across devices.";
+  setSyncLabel(SYNC.msg || (p.syncedAt ? `Last synced ${new Date(p.syncedAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""));
 }
 
 // ---------- GitHub backup and restore ----------
@@ -202,9 +206,16 @@ function initProfiles() {
     S.profile.slug = v; S.profile.backedUp = null; S.profile.sources.forEach((s) => delete s.ghHash); S.profile.templates.forEach((t) => t.files.forEach((f) => delete f.gh));
     saveProfiles(); renderProfiles();
   });
-  $("btnProfBackup").onclick = () => backupProfile().catch((e) => ($("profMsg").textContent = e.message));
-  $("btnProfRestore").onclick = restoreList;
-  $("profRestore").addEventListener("click", (e) => { const s = e.target.dataset.restore; if (s) restoreProfile(s); });
+  $("btnProfBackup").onclick = () => syncProfile(S.profile, { quiet: false });
+  $("btnProfRestore").onclick = async () => {
+    const box = $("profRestore"); box.innerHTML = `<div class="li"><div class="li-meta">Looking in GitHub\u2026</div></div>`;
+    try {
+      const list = await remoteProfiles();
+      box.innerHTML = list.map((r) => `<div class="li"><div class="li-main"><div class="li-title">${esc(r.name)}</div><div class="li-meta">${r.sources} documents \u00b7 profiles/${esc(r.slug)}</div></div><div class="li-btns"><button data-restore="${escA(r.slug)}">Get</button></div></div>`).join("")
+        || `<div class="li"><div class="li-meta">Every profile on GitHub is already on this device.</div></div>`;
+    } catch (e) { box.innerHTML = `<div class="li"><div class="li-meta err">${esc(e.message)}</div></div>`; }
+  };
+  $("profRestore").addEventListener("click", (e) => { const s = e.target.dataset.restore; if (s) { $("profRestore").innerHTML = ""; closeSheets(); getRemoteProfile(s).catch((err) => status(err.message, true)); } });
   $("btnProfDelete").onclick = () => {
     if (S.profiles.length < 2) { alert("This is your only profile. Create another one first."); return; }
     if (!confirm(`Delete the profile "${S.profile.name}" from this device, with its chats, sources, manuscripts, experts and templates? A GitHub backup, if any, stays on GitHub.`)) return;

@@ -4,6 +4,18 @@ Claude and ChatGPT side by side in one window, for academic work. You keep the a
 
 The app runs entirely in your browser. There is no server: your keys stay in the browser on your device and are sent only to Anthropic, OpenAI and GitHub.
 
+## Your devices share one memory
+
+With your GitHub token and repository set in Settings, each profile lives in `profiles/<folder>/` on the data branch (`academic-debate-data` by default): its chats, manuscripts, experts, templates, document texts, search index, claims, topics and summaries. When the app opens, it pulls what your other devices have added, so a paper learned on your laptop is already learned on your phone, with no extra model cost. After learning or chatting it pushes what this device added. Deletions travel too. A brand-new device with nothing on it downloads all your profiles by itself. **Sync now** and **Get a profile from GitHub** are in the Profiles panel. API keys are never synced; enter them on each device.
+
+## Skills
+
+Open **Skills** and paste a GitHub link to a skills repository or a folder in it: the app finds every SKILL.md there and lets you choose which to import. You can also upload a SKILL.md or a .zip. Give each skill to Claude, ChatGPT or both, in one profile or all profiles. Skills apply to every message (experts, by contrast, are picked per message), are stored with your data and synced through GitHub, and can be refreshed from their repository with **Update from GitHub**. Scripts inside a skill can't run in a browser; its written instructions are used.
+
+## Usage and costs
+
+Answers now appear word by word, and each answer shows its tokens in and out. Settings > Usage shows this month's tokens per model; enter each model's price per million tokens to see costs, and set a monthly cap if you like: the app then asks before sending and pauses learning once the cap is reached. Prices are never guessed.
+
 ## Profiles
 
 Click the name at the top left to switch profile. A profile is one research topic: it has its own sources, chats, manuscripts, experts and templates, and nothing crosses between profiles. Create as many as you need.

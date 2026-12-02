@@ -27,6 +27,7 @@
       <button id="btnPaper" class="nav-btn">Paper</button>
       <button id="btnDocs" class="nav-btn">Manuscripts</button>
       <button id="btnSources" class="nav-btn">Library<span id="srcCount" class="count">0</span></button>
+      <button id="btnSkills" class="nav-btn hide-sm">Skills</button>
       <button id="btnExperts" class="nav-btn">Experts</button>
       <button id="btnTemplates" class="nav-btn hide-sm">Templates</button>
       <button id="btnNew" class="nav-btn hide-sm">New</button>
@@ -151,12 +152,33 @@
   </div>
   <p class="sheet-note">Learning runs only while the app is open (it can be in the background). Deep reading costs one model call per document, and the review a second one; a smaller reading model is cheaper and usually good enough. Every quote is checked against the document, and with review on the other model checks that each claim reads its quote correctly. Topic summaries are refreshed in the background as claims accumulate.</p>
 
+  <div class="group-label">Usage</div>
+  <div id="usageBox" class="learn-box"></div>
+  <div class="group" style="margin-top:10px">
+    <label class="field"><span>Monthly cap ($)</span><input id="costCap" inputmode="decimal" placeholder="none"></label>
+  </div>
+  <p class="sheet-note">Token counts come straight from Anthropic and OpenAI. Enter each model's price per million tokens (from their pricing pages) to see costs. With a cap, the app asks before sending and pauses learning once the month's costs reach it. Usage is counted on this device.</p>
+
   <div class="group-label">Debate</div>
   <div class="group">
     <label class="field"><span>Rounds</span><input id="rounds" type="number" min="1" max="6" value="3"></label>
     <label class="field"><span>Final answer by</span><select id="judge"><option value="claude">Claude</option><option value="gpt">ChatGPT</option></select></label>
   </div>
   <div id="settingsMsg" class="sheet-note"></div>
+</aside>
+
+<aside id="skills" class="sheet" aria-label="Skills">
+  <div class="sheet-head"><h2>Skills</h2><button class="close">Done</button></div>
+  <p class="sheet-note">Skills are standing instructions (SKILL.md files) for Claude, ChatGPT or both, in one profile or all. They apply to every message, unlike experts, which you pick per message. They sync to every device through GitHub. Scripts inside a skill can't run in the browser; its written instructions are used.</p>
+  <div class="group" style="margin-top:14px">
+    <label class="field"><span>New skills for</span><select id="skFor"><option value="both">Both models</option><option value="claude">Claude only</option><option value="gpt">ChatGPT only</option></select></label>
+    <label class="field"><span>Use them in</span><select id="skScope"><option value="all">All profiles</option><option value="profile">This profile only</option></select></label>
+  </div>
+  <div class="inline-add"><input id="skUrl" placeholder="GitHub link to a skills repository or folder"><button id="skFind" class="btn btn-secondary">Find skills</button></div>
+  <div id="skFound" class="group list"></div>
+  <div class="row-btns" style="justify-content:flex-start"><label class="btn btn-secondary">Upload SKILL.md or .zip<input id="skFiles" type="file" multiple accept=".md,.txt,.zip" hidden></label></div>
+  <p id="skillSummary" class="sheet-note"></p>
+  <div id="skillList" class="group list"></div>
 </aside>
 
 <aside id="profiles" class="sheet" aria-label="Profiles">
@@ -170,7 +192,8 @@
     <label class="field"><span>GitHub folder</span><input id="profSlug"></label>
   </div>
   <p id="profGhInfo" class="sheet-note"></p>
-  <div class="row-btns" style="justify-content:flex-start"><button id="btnProfBackup" class="btn btn-secondary">Back up to GitHub</button><button id="btnProfRestore" class="btn btn-secondary">Restore from GitHub</button></div>
+  <div class="row-btns" style="justify-content:flex-start"><button id="btnProfBackup" class="btn btn-secondary">Sync now</button><button id="btnProfRestore" class="btn btn-secondary">Get a profile from GitHub</button></div>
+  <p id="syncLabel" class="sheet-note"></p>
   <p id="profMsg" class="sheet-note"></p>
   <div id="profRestore" class="group list"></div>
   <div class="row-btns" style="justify-content:flex-start;margin-top:22px"><button id="btnProfDelete" class="link-btn" style="color:var(--danger);margin:0 0 0 8px">Delete this profile</button></div>
@@ -241,6 +264,9 @@
 <script defer src="profiles.js"></script>
 <script defer src="templates.js"></script>
 <script defer src="learn.js"></script>
+<script defer src="usage.js"></script>
+<script defer src="skills.js"></script>
+<script defer src="sync.js"></script>
 <script defer src="app.js"></script>
 </body>
 </html>
