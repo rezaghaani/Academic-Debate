@@ -249,10 +249,11 @@
   </div>
   <div class="inline-add"><input id="srcUrl" placeholder="Or paste a link"><button id="btnAddUrl" class="btn btn-secondary">Add</button></div>
   <div class="lib-bar">
-    <div class="seg seg-sm lib-tabs" role="tablist"><button data-tab="sources" class="toggle on">Documents</button><button data-tab="findings" class="toggle">Claims</button><button data-tab="topics" class="toggle">Topics</button><button data-tab="tables" class="toggle">Tables</button><button data-tab="inbox" class="toggle">Inbox</button></div>
+    <div class="seg seg-sm lib-tabs" role="tablist"><button data-tab="brief" class="toggle">Brief</button><button data-tab="sources" class="toggle on">Documents</button><button data-tab="findings" class="toggle">Claims</button><button data-tab="topics" class="toggle">Topics</button><button data-tab="tables" class="toggle">Tables</button><button data-tab="inbox" class="toggle">Inbox</button></div>
     <input id="libSearch" class="lib-search" placeholder="Search">
     <select id="findFilter" class="pill-select hidden" style="height:32px;max-width:130px"><option value="">All claims</option><option value="agreed">Agreed by both</option><option value="disputed">Disputed</option><option value="single">One model</option></select>
   </div>
+  <div id="briefList" class="group list hidden"></div>
   <div id="srcList" class="group list"></div>
   <div id="findList" class="group list hidden"></div>
   <div id="topicList" class="group list hidden"></div>
@@ -295,6 +296,7 @@
 <script defer src="figures.js"></script>
 <script defer src="voice.js"></script>
 <script defer src="setup.js"></script>
+<script defer src="discover.js"></script>
 <script defer src="app.js"></script>
 </body>
 </html>

@@ -344,7 +344,7 @@ function sourcesBlock() {
 // side: "claude" or "gpt"; skills can be given to one model only
 function systemPrompt(expertId, t, side) {
   const ex = S.profile.experts.find((e) => e.id === expertId);
-  return BASE_SYSTEM + (ex ? `\n\n<expert_role name="${esc(ex.name)}">\n${ex.text}\n</expert_role>` : "") + skillsBlock(side, t) + (t && CTX.has(t.id) ? libraryBlock(t) : libraryMode() ? "" : sourcesBlock()) + manuscriptBlock() + evidenceRules();
+  return BASE_SYSTEM + (ex ? `\n\n<expert_role name="${esc(ex.name)}">\n${ex.text}\n</expert_role>` : "") + skillsBlock(side, t) + briefBlock() + (t && CTX.has(t.id) ? libraryBlock(t) : libraryMode() ? "" : sourcesBlock()) + manuscriptBlock() + evidenceRules();
 }
 
 // ---------------- history ----------------

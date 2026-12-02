@@ -79,7 +79,7 @@ async function switchProfile(id) {
   S.profile = p; S.conv = p.conv; S.target = null; S.pending = []; KB.dirty = true;
   await loadTexts(p);
   store.set("dr.profile", p.id);
-  renderAttach(); rerenderAll(); renderSources(); renderExperts(); renderDocs(); renderTemplates(); renderProfiles(); renderProfileName(); renderLearn(); renderSkills();
+  renderAttach(); rerenderAll(); renderSources(); renderExperts(); renderDocs(); renderTemplates(); renderProfiles(); renderProfileName(); renderLearn(); renderSkills(); renderBrief(); renderInbox(); renderLibTabs();
   if (ghReady()) syncProfile(p); // pull what other devices learned before learning here
   kickLearning();
   if (p.openDoc && p.docs.some((d) => d.id === p.openDoc)) openDoc(p.openDoc);
@@ -200,7 +200,8 @@ function initProfiles() {
   $("btnProfNew").onclick = () => {
     const name = $("profNewName").value.trim(); if (!name) { $("profNewName").focus(); return; }
     const p = makeProfile(name); S.profiles.push(p); saveProfiles(); $("profNewName").value = "";
-    switchProfile(p.id); closeSheets(); status(`New profile "${name}" created. Add its sources, experts and templates.`);
+    switchProfile(p.id).then(() => { closeSheets(); openDrawer("sources"); document.querySelector('.lib-tabs [data-tab="brief"]')?.click(); });
+    status(`New profile "${name}" created. Start with its brief: describe the project and give a few key papers.`);
   };
   $("profNameInput").addEventListener("change", (e) => { const v = e.target.value.trim(); if (!v) return; S.profile.name = v; saveProfiles(); renderProfileName(); renderProfiles(); });
   $("profSlug").addEventListener("change", (e) => {

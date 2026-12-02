@@ -398,7 +398,7 @@ function addClaim(p, s, c, extra) {
 }
 async function digest(p, s) {
   const side = readerSide();
-  const d = parseJson(await askSide(side, DIGEST_PROMPT(p.name), docFor(s), { reader: true }));
+  const d = parseJson(await askSide(side, DIGEST_PROMPT(p.brief?.question || p.name), docFor(s), { reader: true }));
   const c = d.citation || {};
   s.meta = { authors: c.authors || "", year: String(c.year || ""), venue: c.venue || "", doi: c.doi || "", type: d.type || "", summary: d.summary || "", methods: d.methods || "", limitations: d.limitations || [], keywords: d.keywords || [] };
   if (c.title && c.title.length > 5) s.title = c.title;
@@ -552,12 +552,12 @@ function initLearning() {
     if (items.length) { for (const it of items) await walk(it); } else files.push(...e.dataTransfer.files);
     addLibraryFiles(files);
   });
-  const tabs = { sources: "srcList", findings: "findList", topics: "topicList", tables: "tableList", inbox: "inboxList" };
+  const tabs = { brief: "briefList", sources: "srcList", findings: "findList", topics: "topicList", tables: "tableList", inbox: "inboxList" };
   document.querySelectorAll(".lib-tabs button").forEach((b) => (b.onclick = () => {
     document.querySelectorAll(".lib-tabs button").forEach((x) => x.classList.toggle("on", x === b));
     for (const [k, id] of Object.entries(tabs)) $(id).classList.toggle("hidden", b.dataset.tab !== k);
     $("findFilter").classList.toggle("hidden", b.dataset.tab !== "findings");
-    renderFindings(); renderTopics(); renderTables(); renderInbox();
+    renderFindings(); renderTopics(); renderTables(); renderInbox(); renderBrief();
   }));
   $("libSearch").addEventListener("input", () => { renderSources(); renderFindings(); renderTopics(); });
   $("findFilter").addEventListener("change", renderFindings);

@@ -141,6 +141,8 @@ function mergeRemote(p, R) {
     else for (const [sid, row] of Object.entries(rt.rows || {})) if (!lt.rows[sid] || Object.keys(row).length > Object.keys(lt.rows[sid]).length) lt.rows[sid] = row;
   }
   p.tables = (p.tables || []).filter(alive);
+  if (R.brief && (R.brief.updatedAt || 0) > (p.brief?.updatedAt || 0)) p.brief = R.brief;
+  if (R.discover) { const d = (p.discover ||= { chased: [], runs: [] }); d.chased = [...new Set([...d.chased, ...(R.discover.chased || [])])]; for (const r of R.discover.runs || []) if (!d.runs.some((x) => x.at === r.at)) d.runs.push(r); d.runs.sort((a, b) => b.at - a.at); d.runs = d.runs.slice(0, 20); }
   if (R.watch) {
     const w = (p.watch ||= { on: true, every: 7, terms: [], inbox: [], seen: [], lastRun: 0 });
     w.seen = [...new Set([...(w.seen || []), ...(R.watch.seen || [])])];
@@ -162,7 +164,7 @@ function mergeRemote(p, R) {
 const syncRecord = (p) => ({
   version: 2, id: p.id, name: p.name, slug: p.slug, savedAt: Date.now(), experts: p.experts, defaults: p.defaults, deleted: p.deleted || [],
   sources: p.sources.map(({ text, _stored, ghHash, ghIndex, _remoteLearn, status, ...m }) => m),
-  findings: p.findings || [], entities: p.entities || [], tables: p.tables || [], watch: p.watch || null, gapsReport: p.gapsReport || null,
+  findings: p.findings || [], entities: p.entities || [], tables: p.tables || [], watch: p.watch || null, gapsReport: p.gapsReport || null, brief: p.brief || null, discover: p.discover || null,
   templates: p.templates.map((t) => ({ id: t.id, kind: t.kind, name: t.name, info: t.info, files: t.files.map((f) => f.name) })),
   conv: slimConvForGit(p.conv), docs: p.docs.map((d) => ({ ...slimDoc(d), conv: slimConvForGit(d.conv) })),
 });
@@ -248,6 +250,7 @@ async function syncProfile(p = S.profile, { quiet = true } = {}) {
   } finally {
     SYNC.running = false;
     if (changedLocal && S.profile === p) { await loadTexts(p); rerenderAll(); renderSources(); renderExperts(); renderDocs(); renderTemplates(); renderLearn(); }
+    if (S.profile === p) { renderBrief(); renderInbox(); renderLibTabs(); }
     if (SYNC.again) { SYNC.again = false; scheduleSync(3000); }
   }
 }
@@ -279,7 +282,7 @@ function scheduleSync(ms = 60000) {
 }
 function setSyncLabel(m) { SYNC.msg = m; const el = $("syncLabel"); if (el) el.textContent = m; }
 
-const isEmptyProfile = (p) => !p.sources.length && !p.conv.turns.length && !p.docs.length && !p.experts.length && !p.templates.length;
+const isEmptyProfile = (p) => !p.brief && !p.sources.length && !p.conv.turns.length && !p.docs.length && !p.experts.length && !p.templates.length;
 // A device with nothing yet takes the profiles that are already on GitHub.
 async function adoptRemoteProfiles() {
   if (!ghReady() || S.profiles.length !== 1 || !isEmptyProfile(S.profile)) return false;

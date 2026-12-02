@@ -22,6 +22,20 @@ Click the name at the top left to switch profile. A profile is one research topi
 
 Everything is stored in this browser's database. **Back up to GitHub** (in the Profiles panel) writes the profile to `profiles/<folder>/` on the data branch (`academic-debate-data` by default) of your repository: `profile.json`, one text file per source, your templates and built files. That branch is never merged, so it never reaches Overleaf. **Restore from GitHub** brings a profile back, for example on another computer.
 
+## Starting a profile: brief, deep search and weekly updates
+
+Each profile starts from a **brief** (Library > Brief). Describe the project in a few sentences and give the DOIs of a few papers you already trust. Claude drafts the brief and ChatGPT reviews it: the research question, what is in and out of scope, the key terms with their synonyms, and search strings for a scholarly database. You can edit all of it. Both models get the brief with every message, and the deep reading of each paper uses it.
+
+**Deep search** then gathers candidates in four ways:
+- **Backward snowballing:** the papers your seed papers cite, ranked by how many seeds cite them.
+- **Forward snowballing:** the papers that cite your seeds.
+- **Database search:** OpenAlex, using your search strings.
+- **Web search:** each model searches the web on its own.
+
+Every DOI is resolved in OpenAlex, so a reference a model invented is dropped and counted. Retracted papers are left out. The best candidates are ranked by how many routes found them, citation links, key terms and closeness to the brief. Both models then screen them blind, from titles and abstracts against your scope, and give a reason for each decision. A paper both include is **Recommended**; a disagreement is marked **Check**; a paper both exclude is hidden. They wait in the Inbox, and nothing joins the library until you add it (**Add all recommended** adds them in one go). Open-access PDFs are read in full. The rest come in from the abstract and are marked "No full access", so you can download them through your university. **Snowball again** repeats the citation chasing from the papers you have added, until few new ones turn up.
+
+**Every week**, OpenAlex is searched for new papers matching the search strings, together with new papers citing any paper in your library, and both models screen them the same way. OpenAlex is free and indexes over 250 million works, merging Crossref, PubMed, arXiv and institutional repositories. As the library is learned, recurring terms (topics with several claims, keywords shared by several papers) join the brief marked [learned], and the search strings are rewritten to include them. The weekly check also runs in the nightly GitHub job.
+
 ## Library and learning
 
 Open **Library** and click **Add a folder** (or drop a folder onto the panel) to add a profile's papers in one go: PDF, Word, text, LaTeX and BibTeX files, including subfolders. Text is read on your computer straight away; scanned PDFs without a text layer can't be read.

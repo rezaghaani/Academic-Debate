@@ -542,3 +542,14 @@ details.abs p{margin-top:4px;line-height:1.5}
 .ck-dot.run{animation:ckpulse 1s ease-in-out infinite}
 @keyframes ckpulse{50%{opacity:.3}}
 @media (prefers-reduced-motion:reduce){.ck-dot.run{animation:none}}
+
+/* profile brief */
+.brief-form{display:flex;flex-direction:column;gap:12px;padding:14px 16px}
+.brief-form label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--text-2)}
+.brief-form textarea,.brief-form input{font-size:14px;font-weight:400;color:var(--text);background:var(--bg,#f5f5f7);border:1px solid var(--hairline);border-radius:10px;padding:9px 11px;line-height:1.5;resize:vertical;outline:none}
+.brief-form textarea:focus,.brief-form input:focus{border-color:var(--accent)}
+.acc-warn{background:rgba(255,149,0,0.16);color:#b25e00}
+.acc-bad{background:rgba(255,59,48,0.12);color:#c4261d}
+.lib-tabs{flex-wrap:nowrap;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.lib-tabs::-webkit-scrollbar{display:none}
+.lib-tabs .toggle{padding:0 8px;white-space:nowrap;flex:none}

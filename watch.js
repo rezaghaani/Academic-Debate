@@ -62,6 +62,7 @@ async function rankCandidates(p, cands) {
   return cands;
 }
 async function runWatch(p = S.profile, { manual = false } = {}) {
+  if (hasBrief(p)) return runBriefWatch(p, { manual });
   const w = watchOf(p);
   const terms = watchTerms(p);
   if (!terms.length) { if (manual) status("Nothing to watch yet: learn some documents first, or type watch terms in the Inbox.", true); return; }
@@ -82,34 +83,47 @@ async function runWatch(p = S.profile, { manual = false } = {}) {
 }
 function watchDue(p) { const w = watchOf(p); return w.on && Date.now() - (w.lastRun || 0) > (w.every || 7) * 864e5; }
 
-async function addFromInbox(id) {
+async function addFromInbox(id, { quiet = false } = {}) {
   const p = S.profile, w = watchOf(p), it = w.inbox.find((x) => x.key === id); if (!it) return;
   const s = addSource({ url: it.pdf || it.url, title: it.title, by: "watch" });
-  s.meta = { ...(s.meta || {}), authors: it.authors, year: it.year, venue: it.venue, doi: it.doi };
+  s.meta = { ...(s.meta || {}), authors: it.authors, year: it.year, venue: it.venue, doi: it.doi, title: it.title, kw: it.kw || [], oa: it.oa || "" };
   it.status = "added"; w.seen.push(it.key);
   if (it.pdf && cfg("anthKey")) { await fetchIntoSource(s); }
   if (!s.text || s.access === "none") {
     s.text = `${it.title}\n${it.authors}\n${it.venue} ${it.year}\n\nAbstract\n${it.abstract || "(no abstract available)"}`; s.access = "abstract"; s.status = ""; textChanged(s);
-    status(`Added "${it.title.slice(0, 60)}" from its abstract. No open-access PDF was found: open it with your university login and use Attach PDF in the Library.`);
-  } else status(`Added and reading "${it.title.slice(0, 60)}".`);
+    if (!quiet) status(`Added "${it.title.slice(0, 60)}" from its abstract. No open-access PDF was found: open it with your university login and use Attach PDF in the Library.`);
+  } else if (!quiet) status(`Added and reading "${it.title.slice(0, 60)}".`);
   saveProfiles(); renderInbox(); renderSources(); renderLibTabs(); kickLearning();
+}
+const VERDICT = { include: ["Recommended", "acc-ok"], check: ["Check", "acc-warn"], exclude: ["Excluded", "acc-bad"] };
+function screenLine(it) {
+  const parts = Object.entries(it.screen || {}).map(([side, r]) => `${sideName(side)}: ${r.v}${r.why ? " (" + esc(r.why) + ")" : ""}`);
+  return parts.length ? `<div class="li-meta">${parts.join(" · ")}</div>` : "";
 }
 function renderInbox() {
   const box = $("inboxList"); if (!box || box.classList.contains("hidden")) return;
   const p = S.profile, w = watchOf(p), items = w.inbox.filter((x) => x.status === "new");
-  const terms = watchTerms(p);
-  box.innerHTML = `<div class="li"><div class="li-main"><div class="li-title">Watching: ${terms.map(esc).join(", ") || "nothing yet"}</div>
-      <div class="li-meta">${w.on ? `Every ${w.every} days` : "Paused"} · last checked ${w.lastRun ? new Date(w.lastRun).toLocaleDateString() : "never"}${w.terms.length ? "" : " · terms come from your main topics"}</div>
-      <div class="li-actions"><button id="wNow">Check now</button><button id="wEdit">Edit terms</button><button id="wToggle">${w.on ? "Pause" : "Resume"}</button></div></div></div>`
-    + items.slice(0, 60).map((it) => `<div class="li"><div class="li-main"><div class="li-title">${esc(it.title)}</div>
-      <div class="li-sub">${esc([it.authors.split(";")[0] + (it.authors.includes(";") ? " et al." : ""), it.venue, it.date || it.year].filter(Boolean).join(" · "))}${it.pdf ? ' <span class="acc acc-ok">Open access</span>' : ""}</div>
-      <div class="li-meta">Why: ${it.topics.length ? "about " + it.topics.map(esc).join(", ") : "similar wording"}${it.near ? ` · close to S${it.near}` : ""}${it.sim ? ` · similarity ${Math.round(it.sim * 100)}%` : ""}</div>
+  const brief = hasBrief(p), rec = items.filter((x) => x.verdict === "include").length;
+  const terms = brief ? p.brief.queries : watchTerms(p);
+  box.innerHTML = `<div class="li"><div class="li-main"><div class="li-title">${brief ? "Weekly search" : "Watching"}: ${terms.map(esc).join(", ") || "nothing yet"}</div>
+      <div class="li-meta">${w.on ? `Every ${w.every} days` : "Paused"} · last checked ${w.lastRun ? new Date(w.lastRun).toLocaleDateString() : "never"}${brief ? " · search strings and screening come from the Brief, plus new papers citing your library" : w.terms.length ? "" : " · terms come from your main topics; write a Brief for screened searches"}</div>
+      ${DISC.msg ? `<div class="li-meta"><b>${esc(DISC.msg)}</b></div>` : ""}
+      <div class="li-actions"><button id="wNow">Check now</button>${rec ? `<button id="wAll">Add all recommended (${rec})</button>` : ""}${brief ? "" : `<button id="wEdit">Edit terms</button>`}<button id="wToggle">${w.on ? "Pause" : "Resume"}</button></div></div></div>`
+    + items.slice(0, 80).map((it) => {
+      const v = VERDICT[it.verdict];
+      const why = it.via?.length ? "Found by: " + it.via.map(esc).join(", ") : `Why: ${it.topics?.length ? "about " + it.topics.map(esc).join(", ") : "similar wording"}${it.near ? ` · close to S${it.near}` : ""}`;
+      return `<div class="li"><div class="li-main"><div class="li-title">${esc(it.title)}</div>
+      <div class="li-sub">${esc([(it.authors || "").split(";")[0] + ((it.authors || "").includes(";") ? " et al." : ""), it.venue, it.date || it.year].filter(Boolean).join(" · "))}${v ? ` <span class="acc ${v[1]}">${v[0]}</span>` : ""}${it.pdf ? ' <span class="acc acc-ok">Open access</span>' : ""}</div>
+      <div class="li-meta">${why}${it.sim ? ` · similarity ${Math.round(it.sim * 100)}%` : ""}${it.cites ? ` · cited ${it.cites}×` : ""}${it.doi ? ` · <a href="https://doi.org/${escA(it.doi)}" target="_blank" rel="noopener">${esc(it.doi)}</a>` : ""}</div>
+      ${screenLine(it)}
       ${it.abstract ? `<details class="abs"><summary>Abstract</summary><p>${esc(it.abstract)}</p></details>` : ""}
-      <div class="li-actions"><button data-wadd="${escA(it.key)}">Add to library</button><a href="${escA(it.url)}" target="_blank" rel="noopener">Open</a><button class="del" data-wign="${escA(it.key)}">Ignore</button></div></div></div>`).join("")
-    + (items.length ? "" : `<div class="li"><div class="li-meta">No new papers. The watch runs by itself when the app is open and a check is due.</div></div>`);
-  $("wNow").onclick = () => runWatch(p, { manual: true });
+      <div class="li-actions"><button data-wadd="${escA(it.key)}">Add to library</button><a href="${escA(it.url)}" target="_blank" rel="noopener">Open</a><button class="del" data-wign="${escA(it.key)}">Ignore</button></div></div></div>`;
+    }).join("")
+    + (items.length ? "" : `<div class="li"><div class="li-meta">No new papers. ${brief ? "Run a deep search from the Brief, or wait for the weekly check." : "The watch runs by itself when the app is open and a check is due."}</div></div>`);
+  $("wNow").onclick = () => runWatch(p, { manual: true }).catch((e) => status("Check failed: " + e.message, true));
+  if ($("wAll")) $("wAll").onclick = addAllRecommended;
   $("wToggle").onclick = () => { w.on = !w.on; saveProfiles(); renderInbox(); };
-  $("wEdit").onclick = () => {
+  if ($("wEdit")) $("wEdit").onclick = () => {
     const v = prompt("Search terms for this profile, separated by semicolons (leave empty to use the profile's main topics):", w.terms.join("; "));
     if (v == null) return; w.terms = v.split(";").map((x) => x.trim()).filter(Boolean); saveProfiles(); renderInbox();
   };
@@ -121,6 +135,6 @@ function initWatch() {
     if (d.wign) { const w = watchOf(S.profile), it = w.inbox.find((x) => x.key === d.wign); if (it) { it.status = "ignored"; w.seen.push(it.key); saveProfiles(); renderInbox(); renderLibTabs(); } }
   });
   if (HEADLESS) return;
-  setTimeout(() => { if (watchDue(S.profile) && (S.profile.entities || []).length) runWatch(S.profile).catch(() => {}); }, 8000);
+  setTimeout(() => { if (watchDue(S.profile) && (hasBrief(S.profile) || (S.profile.entities || []).length)) runWatch(S.profile).catch(() => {}); }, 8000);
   setInterval(() => { if (!S.busy && watchDue(S.profile)) runWatch(S.profile).catch(() => {}); }, 3600 * 1000);
 }

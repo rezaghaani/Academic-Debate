@@ -65,7 +65,7 @@ async function nightly({ maxCalls }) {
     S.lastTyped = 0; S.busy = false; LEARN.paused = false; LEARN.errors = 0; LEARN.manualGo = true;
     await learnLoop(); await idle();
     LEARN.manualGo = false;
-    if (!window.__stop && watchDue(p) && (p.entities || []).length) { try { await runWatch(p); } catch (e) { out.errors.push("Watch: " + e.message); } }
+    if (!window.__stop && watchDue(p) && (hasBrief(p) || (p.entities || []).length)) { try { await runWatch(p); } catch (e) { out.errors.push("Watch: " + e.message); } }
     for (const s of p.sources) if (s.learn?.err && s.learn.failed >= 1) out.errors.push(s.learn.err.slice(0, 200));
     out.newClaims += (p.findings || []).length - claims0;
     out.newDocsLearned += p.sources.filter(done).length - docs0;
