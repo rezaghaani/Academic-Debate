@@ -1,0 +1,101 @@
+# Academic Debate
+
+Claude and ChatGPT side by side in one window, for academic work. You keep the answer you prefer (after editing it if you like), and that kept answer becomes the shared history for both models.
+
+The app runs entirely in your browser. There is no server: your keys stay in the browser on your device and are sent only to Anthropic, OpenAI and GitHub.
+
+## Profiles
+
+Click the name at the top left to switch profile. A profile is one research topic: it has its own sources, chats, manuscripts, experts and templates, and nothing crosses between profiles. Create as many as you need.
+
+Everything is stored in this browser's database. **Back up to GitHub** (in the Profiles panel) writes the profile to `profiles/<folder>/` on the data branch (`academic-debate-data` by default) of your repository: `profile.json`, one text file per source, your templates and built files. That branch is never merged, so it never reaches Overleaf. **Restore from GitHub** brings a profile back, for example on another computer.
+
+## Library and learning
+
+Open **Library** and click **Add a folder** (or drop a folder onto the panel) to add a profile's papers in one go: PDF, Word, text, LaTeX and BibTeX files, including subfolders. Text is read on your computer straight away; scanned PDFs without a text layer can't be read.
+
+The app learns each document in the background, ahead of your writing, and stores what it learns in layers:
+
+1. **Documents:** the full text with page numbers and sections (Methods, Results...), so every quote can be traced to, for example, "p. 6, Results".
+2. **Passages:** the text split for keyword search and meaning-based search (the latter needs the OpenAI key and costs very little).
+3. **Claims:** the reading model extracts 5 to 15 structured claims per paper: what it is about, the measure, value and unit, conditions, method, direction of effect, and the exact quote. Quotes not found in the paper are dropped. With both API keys, **the other model reviews every claim** against its quote and marks it *agreed* or *disputed* (with its reason), and adds important findings the first model missed.
+4. **Topics:** materials, methods, conditions and outcomes become topics, with abbreviations and variant names merged (for example "nZVI" and "nanoscale zero-valent iron"). Each topic links to its claims; where studies report opposite effects for the same measure, the topic is flagged as a possible conflict.
+5. **Summaries:** each topic with three or more claims gets a short living summary in which every sentence cites its claims. It is refreshed as new papers add claims.
+
+The **Claims** tab lists everything with its review status (filter to *Disputed* to check those). The **Topics** tab opens a topic's summary and a table comparing all studies on it, which you can download as CSV.
+
+Learning pauses whenever an answer is being written or you have typed in the last 30 seconds. In Settings > Learning you can make it run only overnight (22:00 to 07:00) or only when you press Start, choose the reading model, and switch the second-model review off. It runs only while the app is open (a background tab is fine).
+
+When you ask or write, both models receive the same material: the relevant topic summaries, passages (with page and section) and checked claims (with their review status). You just type; there is no separate mode. Verified facts in answers you keep become claims too.
+
+**Back up to GitHub** also writes the knowledge as plain JSON-lines files in `profiles/<folder>/knowledge/`: `documents.jsonl`, `claims.jsonl`, `entities.jsonl` and `links.jsonl` (about, evidence, supports, contradicts). Any model, Python or R can read them, and the GitHub history shows what each learning run added.
+
+## Templates and files
+
+Open **Templates** to add the current profile's own templates; the first of each kind becomes the default.
+
+- **PowerPoint (.pptx or .potx):** click **Create** next to the message box, choose PowerPoint and say what you want. The models draft an outline from the chat's kept answers and the profile's sources (one model, both side by side, or a debate). Edit it if you like, then **Build PowerPoint**. Slides are built inside your template with its own layouts, so masters, colours, fonts and logos are kept. Each slide gets a source line; the quotes and their check results go into the speaker notes (or onto Evidence slides if the template has no notes page). A Sources slide is added at the end.
+- **Word (.docx or .dotx):** same, choosing Word report. The report uses your template's styles, margins, headers and footers. Type `{{CONTENT}}` in the template where the report should go; `{{TITLE}}`, `{{DATE}}` and `{{PROFILE}}` are filled in. An Evidence table (claim, source, quote, check) and a source list are added at the end.
+- **LaTeX (main .tex plus .cls, .sty, .bst, or a .zip):** new manuscripts in the profile start from the default template, manuscripts opened from an answer are put onto it, and **Template** in the editor moves any manuscript onto a template while keeping your title, authors and text. Class and style files are copied next to the manuscript when it saves to GitHub.
+
+Built files download straight away and, if GitHub is set up, are also saved to `profiles/<folder>/outputs/`.
+
+## How it works
+
+Two switches next to the message box turn Claude and ChatGPT on or off. Your choice is remembered.
+
+| Button | What happens |
+|---|---|
+| Send, one model on | That model answers; the answer is kept automatically. |
+| Send, both on | Both answer side by side. Click Keep on one, or Edit and keep to merge them. |
+| Run debate (both on) | Both answer independently, then read each other's answer and argue for the set number of rounds (default 3). You see only the agreed answer at the end; the transcript is available underneath. Stop ends it early. |
+| Search web | Each model that is on searches the web. Every source found goes into a single shared pool, the app reads each page, and from then on both models work from the same material. |
+| Make image (ChatGPT on) | ChatGPT generates an image. Claude's API cannot generate images. For charts and diagrams, ask for a figure: the models write Python or SVG, and the "Run figure" button draws it in the app. |
+
+You can switch models on and off between messages. A model that was off still receives the full kept history when you turn it back on.
+
+Links pasted in a message are read automatically and added to the shared sources. You can also attach files (in the Sources panel or with Attach), or add files from your GitHub repo. Open Sources to untick or remove anything.
+
+**No full access.** If a page only shows an abstract or a login screen, the source is marked "No full access". Open it with your university login, download the PDF and click Attach PDF on that source; both models then read the full text.
+
+**Evidence rule** (Settings > Writing, on by default). Every fact or number must carry a marker such as [S3: "exact quote"]. The app checks each quote against the source text: green means found, orange means partly found, red means not found or no source. Click a marker to see the quote highlighted in the source. Sentences with numbers but no marker are counted under the answer.
+
+Experts are instruction sets (for example a SKILL.md) that you save once and choose per message. The same expert is given to both models.
+
+## Manuscript editor
+
+Click **Manuscripts** to open a .tex file from your repository (for example `main.tex`) or start a blank one. Any answer that contains a LaTeX manuscript also gets an **Open in editor** button. The paper opens on the right as formatted text; drag the handle between the two sides to change the width (double-click it to reset).
+
+- Type straight into the formatted text. Only the paragraph you change is rewritten in the LaTeX; everything else keeps its exact source.
+- Equations, figures, tables, TikZ and other environments are locked blocks: click one to edit its LaTeX. The title block opens the preamble. **LaTeX** shows the whole source.
+- Select any text and your next prompt is about that passage. Each model answers with a rewrite; **Apply to selection** puts it into the paper (and keeps that answer as the shared history). Run debate works the same way and gives one agreed rewrite.
+- While a manuscript is open, the chat is that manuscript's own chat, and both models see the full LaTeX. Closing the editor returns you to the standalone chat, which knows nothing about the manuscript.
+- **Undo / Redo** (Ctrl or Cmd + Z, Shift for redo) cover typing, applied rewrites and restored versions.
+- **Saving:** every change is saved on this device at once. If the manuscript has a GitHub path, it autosaves to the `ai-workspace` branch about 15 seconds after you stop typing (Ctrl or Cmd + S saves immediately). **Versions** keeps the last five editing sessions; a version is recorded each time you close the editor after making changes. **GitHub > Send to Overleaf** opens a pull request into your main branch.
+- Figures from `\includegraphics` are loaded from your repository (PNG, JPG, SVG or the first page of a PDF).
+
+## Put it online with GitHub Pages (free)
+
+1. Create a new repository on GitHub, for example `academic-debate`. It can be public, because the code contains no keys.
+2. Upload every file in this folder to it (Add file > Upload files).
+3. Go to Settings > Pages, set Source to "Deploy from a branch", choose `main` and `/ (root)`, then Save.
+4. After a minute the app is live at `https://<your-username>.github.io/academic-debate/`.
+
+## Install it on Mac or Windows
+
+Open that address in Chrome or Edge, then choose the install icon in the address bar (or menu > Cast, save and share > Install page as app). It then opens in its own window and appears in your Applications folder or Start menu. Safari on macOS 14 or later can also do this with File > Add to Dock.
+
+## First-time setup in the app
+
+1. Open Settings and paste your Anthropic key and your OpenAI key.
+2. Click "Load model lists" and choose a model and reasoning effort for each side. Higher effort means the model thinks longer before answering: more careful, slower and more expensive.
+3. For GitHub, create a fine-grained token at github.com > Settings > Developer settings > Personal access tokens, limited to your paper repository, with Contents and Pull requests set to Read and write. Enter it with the repository name (`username/paper`) and the main branch name (Overleaf projects usually use `master`). Click "Test GitHub connection".
+
+## GitHub and Overleaf
+
+- "Write to repo" on a kept answer creates a new branch, writes the file and opens a pull request. Your main branch, and therefore Overleaf, is unchanged until you merge it on GitHub and then pull in Overleaf.
+- "Save to GitHub" stores the whole conversation (Markdown and JSON) in `conversations/` on a separate branch (`ai-workspace` by default).
+
+## Costs
+
+Both and Research use roughly twice the tokens of one model. A three-round debate makes about nine model calls. Reading each link uses one small Claude call.

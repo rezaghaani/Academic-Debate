@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Academic Debate</title>
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Academic Debate">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/aaaakshat/cm-web-fonts@latest/fonts.css">
+<link rel="stylesheet" href="styles.css">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+</head>
+<body>
+<header class="nav glass">
+  <div class="nav-inner">
+    <button id="btnProfile" class="brand profile-btn" title="Switch profile (research topic)"><img src="icon.svg" width="22" height="22" alt=""><span id="profName">Academic Debate</span><svg class="chev" viewBox="0 0 12 8" width="10" height="7" aria-hidden="true"><path d="M1 1.5 6 6.5l5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <nav class="nav-actions">
+      <button id="btnPaper" class="nav-btn">Paper</button>
+      <button id="btnDocs" class="nav-btn">Manuscripts</button>
+      <button id="btnSources" class="nav-btn">Library<span id="srcCount" class="count">0</span></button>
+      <button id="btnExperts" class="nav-btn">Experts</button>
+      <button id="btnTemplates" class="nav-btn hide-sm">Templates</button>
+      <button id="btnNew" class="nav-btn hide-sm">New</button>
+      <button id="btnSettings" class="nav-btn">Settings</button>
+    </nav>
+  </div>
+</header>
+
+<div class="workspace">
+<div class="chat-col" id="chatCol">
+<main id="thread" class="thread">
+  <section id="empty" class="hero">
+    <div class="eyebrow">Claude &middot; ChatGPT</div>
+    <h1>Two models.<br>One agreed answer.</h1>
+    <p>Ask both at once and keep the better answer, or run a debate and let them argue it out over three rounds. Whatever you keep becomes the shared history for both.</p>
+    <p class="hero-hint">Start in Settings: add your API keys, choose models and connect your GitHub repository.</p>
+  </section>
+</main>
+
+<footer class="composer glass">
+  <div class="composer-inner">
+    <div class="composer-bar">
+      <div class="seg" role="group" aria-label="Models">
+        <button id="tgClaude" class="toggle claude on" aria-pressed="true"><span class="dot"></span>Claude</button>
+        <button id="tgGpt" class="toggle gpt on" aria-pressed="true"><span class="dot"></span>ChatGPT</button>
+      </div>
+      <select id="expertPick" class="pill-select" title="Expert role given to both models"><option value="">No expert</option></select>
+      <div class="tools">
+        <label class="tool" title="Attach images, PDFs or text files">Attach<input id="fileInput" type="file" multiple accept="image/*,.pdf,.txt,.md,.tex,.bib,.csv"></label>
+        <button id="btnRepoFile" class="tool" title="Add a file from your GitHub repo to the shared sources">Repo file</button>
+        <button id="btnResearch" class="tool" title="Search the web; every source goes into one shared pool">Search web</button>
+        <button id="btnImage" class="tool" title="ChatGPT generates an image">Image</button>
+        <button id="btnCreate" class="tool tool-strong" title="Make a PowerPoint or Word file from this chat with your template">Create</button>
+      </div>
+    </div>
+    <div id="targetChip" class="target-chip hidden"><span class="tc-label">About the selected text</span><span class="tc-text"></span><button id="tcClear" class="tc-clear" aria-label="Clear selection">&times;</button></div>
+    <div id="attachList" class="attach-list"></div>
+    <div class="input-wrap">
+      <textarea id="input" rows="2" placeholder="Message Claude and ChatGPT"></textarea>
+      <div class="send-btns">
+        <button id="btnDebate" class="btn btn-secondary" title="Both answer, then debate for the set number of rounds">Run debate</button>
+        <button id="btnSend" class="btn btn-primary" title="Ctrl or Cmd + Enter">Send</button>
+        <button id="btnStop" class="btn btn-stop hidden">Stop</button>
+      </div>
+    </div>
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+  </div>
+</footer>
+</div>
+
+<div id="splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="Resize editor" tabindex="0" title="Drag to resize. Double-click to reset."></div>
+
+<section id="editorPane" class="editor-pane" aria-label="Manuscript editor">
+  <div class="ed-bar">
+    <div class="ed-title"><span id="edName">Manuscript</span><span id="edSave" class="ed-save"></span></div>
+    <div class="ed-actions">
+      <button id="edChat" class="ed-btn only-sm">Chat</button>
+      <button id="edUndo" class="ed-btn" title="Undo (Ctrl or Cmd + Z)" aria-label="Undo"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+      <button id="edRedo" class="ed-btn" title="Redo (Ctrl or Cmd + Shift + Z)" aria-label="Redo"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+      <div class="seg seg-sm" role="group" aria-label="View"><button id="edViewText" class="toggle on">Text</button><button id="edViewCode" class="toggle">LaTeX</button></div>
+      <button id="edVersions" class="ed-btn">Versions</button>
+      <button id="edTemplate" class="ed-btn" title="Apply one of this profile's LaTeX templates">Template</button>
+      <button id="edGitHub" class="ed-btn">GitHub</button>
+      <button id="edClose" class="ed-btn" aria-label="Close editor" title="Close editor"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+  </div>
+  <div class="ed-scroll" id="edScroll">
+    <article id="paper" class="paper" spellcheck="true" lang="en"></article>
+    <textarea id="code" class="code hidden" spellcheck="false" aria-label="LaTeX source"></textarea>
+  </div>
+</section>
+</div>
+
+<div id="scrim" class="scrim"></div>
+
+<aside id="settings" class="sheet" aria-label="Settings">
+  <div class="sheet-head"><h2>Settings</h2><button class="close">Done</button></div>
+  <p class="sheet-note">Keys stay in this browser on this device and go only to Anthropic, OpenAI and GitHub.</p>
+
+  <div class="group-label">Claude</div>
+  <div class="group">
+    <label class="field"><span>API key</span><input id="anthKey" type="password" autocomplete="off" placeholder="sk-ant-..."></label>
+    <label class="field"><span>Model</span><select id="claudeModel"></select></label>
+    <label class="field"><span>Effort</span><select id="claudeEffort">
+      <option value="">Default</option><option>low</option><option>medium</option><option selected>high</option><option>xhigh</option><option>max</option></select></label>
+  </div>
+
+  <div class="group-label">ChatGPT</div>
+  <div class="group">
+    <label class="field"><span>API key</span><input id="oaiKey" type="password" autocomplete="off" placeholder="sk-..."></label>
+    <label class="field"><span>Model</span><select id="gptModel"></select></label>
+    <label class="field"><span>Effort</span><select id="gptEffort">
+      <option value="">Default</option><option>low</option><option>medium</option><option selected>high</option></select></label>
+    <label class="field"><span>Image model</span><input id="imgModel" value="gpt-image-1"></label>
+  </div>
+  <button id="btnLoadModels" class="link-btn">Load model lists</button>
+
+  <div class="group-label">GitHub</div>
+  <div class="group">
+    <label class="field"><span>Token</span><input id="ghToken" type="password" autocomplete="off" placeholder="github_pat_..."></label>
+    <label class="field"><span>Repository</span><input id="ghRepo" placeholder="username/paper"></label>
+    <label class="field"><span>Main branch</span><input id="ghBranch" value="master"></label>
+    <label class="field"><span>Save branch</span><input id="ghSaveBranch" value="ai-workspace"></label>
+    <label class="field"><span>Data branch</span><input id="ghDataBranch" value="academic-debate-data"></label>
+  </div>
+  <button id="btnTestGh" class="link-btn">Test connection</button>
+  <p class="sheet-note">Manuscript edits autosave to the save branch and reach your main branch (and Overleaf) only through a pull request. Profiles, sources, templates and chats are backed up to the data branch, which is never merged.</p>
+
+  <div class="group-label">Writing</div>
+  <div class="group">
+    <label class="field"><span>Evidence rule</span><select id="evidence"><option value="on">Facts need a quoted source</option><option value="off">Off</option></select></label>
+  </div>
+  <p class="sheet-note">With the rule on, every fact or number must carry [S#: "quote"] from a shared source. The app checks each quote against the source text.</p>
+
+  <div class="group-label">Learning</div>
+  <div class="group">
+    <label class="field"><span>When to learn</span><select id="learnMode"><option value="auto">In the background (pauses while I write)</option><option value="night">Overnight, 22:00 to 07:00</option><option value="manual">Only when I press Start</option></select></label>
+    <label class="field"><span>Deep reading</span><select id="learnDeep"><option value="on">On: summary and checked findings</option><option value="off">Off: search only</option></select></label>
+    <label class="field"><span>Reading model</span><select id="learnModel"><option value="">Same as the Claude model</option></select></label>
+    <label class="field"><span>Second-model review</span><select id="learnReview"><option value="on">On: the other model checks every claim</option><option value="off">Off</option></select></label>
+  </div>
+  <p class="sheet-note">Learning runs only while the app is open (it can be in the background). Deep reading costs one model call per document, and the review a second one; a smaller reading model is cheaper and usually good enough. Every quote is checked against the document, and with review on the other model checks that each claim reads its quote correctly. Topic summaries are refreshed in the background as claims accumulate.</p>
+
+  <div class="group-label">Debate</div>
+  <div class="group">
+    <label class="field"><span>Rounds</span><input id="rounds" type="number" min="1" max="6" value="3"></label>
+    <label class="field"><span>Final answer by</span><select id="judge"><option value="claude">Claude</option><option value="gpt">ChatGPT</option></select></label>
+  </div>
+  <div id="settingsMsg" class="sheet-note"></div>
+</aside>
+
+<aside id="profiles" class="sheet" aria-label="Profiles">
+  <div class="sheet-head"><h2>Profiles</h2><button class="close">Done</button></div>
+  <p class="sheet-note">One profile per research topic. Each has its own sources, chats, manuscripts, experts and templates; nothing crosses between them.</p>
+  <div id="profList" class="group list"></div>
+  <div class="inline-add"><input id="profNewName" placeholder="New topic, e.g. Microplastics in soil"><button id="btnProfNew" class="btn btn-secondary">Create</button></div>
+  <div class="group-label">This profile</div>
+  <div class="group">
+    <label class="field"><span>Name</span><input id="profNameInput"></label>
+    <label class="field"><span>GitHub folder</span><input id="profSlug"></label>
+  </div>
+  <p id="profGhInfo" class="sheet-note"></p>
+  <div class="row-btns" style="justify-content:flex-start"><button id="btnProfBackup" class="btn btn-secondary">Back up to GitHub</button><button id="btnProfRestore" class="btn btn-secondary">Restore from GitHub</button></div>
+  <p id="profMsg" class="sheet-note"></p>
+  <div id="profRestore" class="group list"></div>
+  <div class="row-btns" style="justify-content:flex-start;margin-top:22px"><button id="btnProfDelete" class="link-btn" style="color:var(--danger);margin:0 0 0 8px">Delete this profile</button></div>
+</aside>
+
+<aside id="templates" class="sheet" aria-label="Templates">
+  <div class="sheet-head"><h2 id="templatesTitle">Templates</h2><button class="close">Done</button></div>
+  <p class="sheet-note">Files built in this profile follow these templates. The default of each kind is used unless you choose another.</p>
+  <div class="group-label">PowerPoint</div>
+  <div id="tpl-pptx" class="group list"></div>
+  <label class="link-btn">Upload PowerPoint template (.pptx, .potx)<input type="file" data-tplup="pptx" accept=".pptx,.potx" hidden></label>
+  <div class="group-label">Word</div>
+  <div id="tpl-docx" class="group list"></div>
+  <label class="link-btn">Upload Word template (.docx, .dotx)<input type="file" data-tplup="docx" accept=".docx,.dotx" hidden></label>
+  <p class="sheet-note">Tip: type {{CONTENT}} in the Word template where the report should go, and {{TITLE}} or {{DATE}} anywhere you want them filled in. Without {{CONTENT}}, the template's own text is replaced and its styles, margins, headers and footers are kept.</p>
+  <div class="group-label">LaTeX</div>
+  <div id="tpl-latex" class="group list"></div>
+  <label class="link-btn">Upload LaTeX template (main .tex plus .cls, .sty, .bst, or one .zip)<input type="file" data-tplup="latex" accept=".tex,.cls,.sty,.bst,.bib,.clo,.zip" multiple hidden></label>
+</aside>
+
+<aside id="manuscripts" class="sheet" aria-label="Manuscripts">
+  <div class="sheet-head"><h2>Manuscripts</h2><button class="close">Done</button></div>
+  <p class="sheet-note">Open a .tex file from your repository, start a blank one, or use "Open in editor" on any answer that contains a LaTeX manuscript. Each manuscript has its own chat.</p>
+  <div class="inline-add"><input id="docPath" placeholder="main.tex or sections/intro.tex"><button id="btnDocRepo" class="btn btn-secondary">Open</button></div>
+  <div class="row-btns" style="justify-content:flex-start"><button id="btnDocNew" class="link-btn" style="margin:0 0 0 8px">New blank manuscript</button></div>
+  <div id="docList" class="group list"></div>
+</aside>
+
+<aside id="sources" class="sheet" aria-label="Library">
+  <div class="sheet-head"><h2>Library</h2><button class="close">Done</button></div>
+  <p class="sheet-note">This profile's documents. Both models draw on them, and the app learns them ahead of time so answers stay quick when you write. Drop a folder anywhere on this panel.</p>
+  <div id="learnBox" class="learn-box"></div>
+  <div class="row-btns" style="justify-content:flex-start;flex-wrap:wrap">
+    <label class="btn btn-primary">Add a folder<input id="libFolder" type="file" webkitdirectory directory multiple hidden></label>
+    <label class="btn btn-secondary">Add files<input id="libFiles" type="file" multiple accept=".pdf,.docx,.txt,.md,.tex,.bib,.csv,.html" hidden></label>
+    <input id="srcFiles" type="file" hidden>
+  </div>
+  <div class="inline-add"><input id="srcUrl" placeholder="Or paste a link"><button id="btnAddUrl" class="btn btn-secondary">Add</button></div>
+  <div class="lib-bar">
+    <div class="seg seg-sm lib-tabs" role="tablist"><button data-tab="sources" class="toggle on">Documents</button><button data-tab="findings" class="toggle">Claims</button><button data-tab="topics" class="toggle">Topics</button></div>
+    <input id="libSearch" class="lib-search" placeholder="Search">
+    <select id="findFilter" class="pill-select hidden" style="height:32px;max-width:130px"><option value="">All claims</option><option value="agreed">Agreed by both</option><option value="disputed">Disputed</option><option value="single">One model</option></select>
+  </div>
+  <div id="srcList" class="group list"></div>
+  <div id="findList" class="group list hidden"></div>
+  <div id="topicList" class="group list hidden"></div>
+  <p class="sheet-note">"No full access" means only an abstract or login page could be read: open it with your university login, download the PDF and use Attach PDF.</p>
+  <input id="srcAttachOne" type="file" accept=".pdf,.txt,.md,.tex,.docx" hidden>
+</aside>
+
+<aside id="experts" class="sheet" aria-label="Experts">
+  <div class="sheet-head"><h2 id="expertsTitle">Experts</h2><button class="close">Done</button></div>
+  <p class="sheet-note">Experts belong to this profile, so each topic has its own specialists. An expert is a set of instructions, such as a SKILL.md; the one you pick is given to both models word for word.</p>
+  <div id="exList" class="group list"></div>
+  <div class="group-label">New expert</div>
+  <div class="group">
+    <label class="field"><span>Name</span><input id="exName" placeholder="Statistician"></label>
+    <label class="field field-stack"><span>Instructions</span><textarea id="exText" rows="7" placeholder="Paste the skill or checklist"></textarea></label>
+    <label class="field"><span>Or repo path</span><input id="exPath" placeholder="skills/stats/SKILL.md"></label>
+  </div>
+  <div class="row-btns"><button id="btnExRepo" class="btn btn-secondary">Load from repo</button><button id="btnExAdd" class="btn btn-primary">Save expert</button></div>
+</aside>
+
+<div id="modal" class="modal hidden"><div class="modal-box"><div id="modalBody"></div></div></div>
+
+<script defer src="editor.js"></script>
+<script defer src="evidence.js"></script>
+<script defer src="profiles.js"></script>
+<script defer src="templates.js"></script>
+<script defer src="learn.js"></script>
+<script defer src="app.js"></script>
+</body>
+</html>
